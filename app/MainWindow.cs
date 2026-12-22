@@ -199,8 +199,8 @@ sealed partial class MainWindow : FrameWindow
     internal async Task AddDevice()
     {
         if (Busy || Node.Account.Who is not { } person) return;
-        var steps = Steps("Leve o Alvis Home para o outro PC. O programa é um arquivo só: salve uma cópia em um pendrive ou na nuvem.", $"Abra lá e entre com a mesma conta: {person.Email}.", "O PC aparece aqui em alguns segundos.");
-        steps.Children.Add(new Border { CornerRadius = new(10), Padding = new(12), Child = Between(Symbol("phone", 18).At(right: 10), Muted("No celular Android, abra o app Alvis com a mesma conta. Ele também aparece aqui.", 13)) }.Tone(Border.BackgroundProperty, "ButtonSurface"));
+        var steps = Steps("No outro aparelho, instale o Alvis Home. Para um PC, salve uma cópia deste programa. As versões para Mac e Android estão em github.com/oigorbrazil/alvis-home.", $"Entre com a mesma conta: {person.Email}.", "O aparelho aparece aqui em alguns segundos.");
+        steps.Children.Add(new Border { CornerRadius = new(10), Padding = new(12), Child = Between(Symbol("phone", 18).At(right: 10), Muted("O app Alvis do Android, com a mesma conta, também aparece aqui.", 13)) }.Tone(Border.BackgroundProperty, "ButtonSurface"));
         if (await Sheet("plus", "Adicionar aparelho", steps, "Salvar o programa…", "Fechar")) SaveProgram();
     }
 

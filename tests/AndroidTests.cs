@@ -199,7 +199,7 @@ static class AndroidTests
         await Check.Until(() => pc.Node.Transfers.Length == 2 && pc.Node.Transfers.Any(t => t.Active && t.Moved > 0), "começou de novo");
         pc.Node.Transfers.First(t => t.Active).Cancel();
         var sent = await phone.Next("sent");
-        Check.Same("O outro PC cancelou o recebimento.", (string)sent["error"]!, "motivo no celular");
+        Check.Same("O outro aparelho cancelou o recebimento.", (string)sent["error"]!, "motivo no celular");
     }
 
     static async Task DesistirEnquantoEspera()

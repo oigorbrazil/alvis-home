@@ -243,7 +243,7 @@ public sealed class HomeNode : IAsyncDisposable
     async Task Quit()
     {
         if (now is not { } on) return;
-        StopShowing("O outro PC saiu da conta.");
+        StopShowing("O outro aparelho saiu da conta.");
         foreach (var transfer in Transfers) transfer.Cancel();
         foreach (var one in visits.Values) one.Cancel();
         if (on.Line.Connected)
@@ -383,7 +383,7 @@ public sealed class HomeNode : IAsyncDisposable
             var rights = welcome["rights"];
             return (link, new(rights.Flag("screen"), rights.Flag("files"), rights.Flag("control")));
         }
-        catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException) { throw new IOException("A resposta do outro PC não é válida.", e); }
+        catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException) { throw new IOException("A resposta do outro aparelho não é válida.", e); }
         finally
         {
             calls.TryRemove(device.Id + session, out _);

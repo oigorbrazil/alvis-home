@@ -119,7 +119,7 @@ sealed partial class MainWindow
         if (state == NodeState.Connecting && all == 0) return Muted("Procurando os seus aparelhos…", 14).At(top: 40).With(t => t.HorizontalAlignment = HorizontalAlignment.Center);
         if (state == NodeState.Removed) return Blank("devices", "Este PC está fora da casa", "Conecte de novo para ver os outros aparelhos. As permissões que você deu aqui continuam guardadas.");
         (string icon, string title, string text, Button? action) = find != "" ? ("search", "Nenhum aparelho com esse nome", $"Nada parecido com “{find}” na sua conta.", null)
-            : all == 0 ? ("devices", "A casa ainda está vazia", "Abra o Alvis Home em outro PC, ou o Alvis no celular, com a mesma conta. Os aparelhos aparecem aqui.", Button("Adicionar aparelho", AddDevice, true, "plus"))
+            : all == 0 ? ("devices", "A casa ainda está vazia", "Abra o Alvis Home em outro aparelho com a mesma conta. Ele aparece aqui.", Button("Adicionar aparelho", AddDevice, true, "plus"))
             : tab == "stars" ? ("star", "Nenhum favorito", "Use a estrela de um aparelho para deixá-lo aqui e no começo da lista.", null)
             : tab == "recent" ? ("clock", "Nada aberto ainda", "Os aparelhos que você abrir ou para onde enviar arquivos aparecem aqui.", null)
             : ("globe", "Nenhum aparelho nesta rede", "Aparecem aqui os PCs ligados ao mesmo roteador. Entre eles, a tela e os arquivos não passam pela internet.", (Button?)null);

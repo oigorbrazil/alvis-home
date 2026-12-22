@@ -62,7 +62,7 @@ public sealed class PcViewing : Viewing
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
                 limit.CancelAfter(TimeSpan.FromSeconds(15));
                 var (kind, body) = await link.Receive(limit.Token);
-                if (kind == Say.End) { reason = Say.Object(body).Text("reason") is { Length: > 0 } why ? why : "O outro PC encerrou."; break; }
+                if (kind == Say.End) { reason = Say.Object(body).Text("reason") is { Length: > 0 } why ? why : "O outro aparelho encerrou."; break; }
                 if (kind == Say.Info) { var info = Say.Object(body); Rights = new(true, info.Flag("files"), info.Flag("control")); Tell(); continue; }
                 if (kind != Say.Frame) continue;
                 var frame = Frame.Unpack(body);
@@ -78,7 +78,7 @@ public sealed class PcViewing : Viewing
                 await next;
             }
         }
-        catch (OperationCanceledException) { reason = stop.IsCancellationRequested ? "" : "O outro PC parou de responder."; }
+        catch (OperationCanceledException) { reason = stop.IsCancellationRequested ? "" : "O outro aparelho parou de responder."; }
         catch (IOException e) { reason = stop.IsCancellationRequested ? "" : e.Message; }
         inputs.Writer.TryComplete();
         await typing;

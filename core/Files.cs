@@ -151,7 +151,7 @@ static class FileSender
                         pulse.Release();
                         break;
                     case Say.Saved: saved.TrySetResult(); break;
-                    case Say.End: throw new IOException(Say.Object(body).Text("reason") is { Length: > 0 } why ? why : "O outro PC parou o envio.");
+                    case Say.End: throw new IOException(Say.Object(body).Text("reason") is { Length: > 0 } why ? why : "O outro aparelho parou o envio.");
                 }
             }
         }
@@ -162,7 +162,7 @@ static class FileSender
             if (first == task) { await task; return; }
             if (first == listening) { await listening; if (task.IsCompleted) return; }
             over.Token.ThrowIfCancellationRequested();
-            throw new IOException("O outro PC parou de responder.");
+            throw new IOException("O outro aparelho parou de responder.");
         }
         try
         {
@@ -264,9 +264,9 @@ static class FileReceiver
             try
             {
                 var found = await link.Receive(limit.Token);
-                return found.Kind == Say.End ? throw new IOException(Say.Object(found.Body).Text("reason") is { Length: > 0 } why ? why : "O outro PC parou o envio.") : found;
+                return found.Kind == Say.End ? throw new IOException(Say.Object(found.Body).Text("reason") is { Length: > 0 } why ? why : "O outro aparelho parou o envio.") : found;
             }
-            catch (OperationCanceledException) when (!over.IsCancellationRequested) { throw new IOException("O outro PC parou de responder."); }
+            catch (OperationCanceledException) when (!over.IsCancellationRequested) { throw new IOException("O outro aparelho parou de responder."); }
         }
         try
         {
@@ -332,7 +332,7 @@ static class FileReceiver
             transfer.Saved = [.. saved];
             await link.Send(Say.Saved);
         }
-        catch (OperationCanceledException) { await link.Bye("O outro PC cancelou o recebimento."); throw; }
+        catch (OperationCanceledException) { await link.Bye("O outro aparelho cancelou o recebimento."); throw; }
         catch (UnauthorizedAccessException) { const string why = Here.System + " não deixou gravar na pasta de destino."; await link.Bye(why); throw new IOException(why); }
         catch (Exception e) when (e is IOException or OverflowException) { await link.Bye(e is IOException ? e.Message : "A lista de arquivos não é válida."); throw; }
         finally { if (transfer.Saved.Length == 0) await link.Drain(); if (staging != "") try { System.IO.Directory.Delete(staging, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }

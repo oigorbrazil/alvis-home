@@ -89,7 +89,7 @@ sealed partial class MainWindow : FrameWindow
     void Settle()
     {
         var state = Node.State;
-        if (state == NodeState.SignedOut) { if (seen != state || Page.Content is null) ShowLogin(); }
+        if (state == NodeState.SignedOut) { if (seen != state || Page.Content is null) { BarLine.Margin = default; ShowLogin(); } }
         else if (Page.Content != main) { Hush(); Page.Content = main; BarLine.Margin = new(Rail - 1, 0, 0, 0); searchBox.IsVisible = add.IsVisible = true; Go("home"); }
         seen = state;
         if (Page.Content == main) { update?.Invoke(); Count(); }

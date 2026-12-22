@@ -65,7 +65,7 @@ static class FileTests
         await Check.Until(() => b.Node.Transfers[0].State == TransferState.Failed, "o outro sabe");
         var second = a.Node.Send(a.See("ESTÚDIO"), [path]);
         await Check.Until(() => second.Moved > 300_000, "andando de novo"); b.Node.Transfers[0].Cancel(); await Done(second);
-        Check.Same("O outro PC cancelou o recebimento.", second.Error, "quem recebe cancela");
+        Check.Same("O outro aparelho cancelou o recebimento.", second.Error, "quem recebe cancela");
         await Check.Until(() => Leftovers(b).Length == 0, "sem sobras");
         Check.That(!File.Exists(Path.Combine(b.Inbox, "grande.bin")), "nada gravado");
     }
