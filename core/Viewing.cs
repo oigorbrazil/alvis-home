@@ -31,7 +31,7 @@ public sealed class PcViewing : Viewing
     readonly Channel<byte[]> inputs = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest });
     readonly Task running;
     readonly Stopwatch clock = Stopwatch.StartNew();
-    int frames; long bytes; bool whole = true;
+    int frames, shown; long bytes; bool whole = true; Quality quality; int limit; byte monitor;
 
     internal PcViewing(Device device, ILink link, Rights rights) : base(device)
     {
@@ -40,12 +40,25 @@ public sealed class PcViewing : Viewing
     }
 
     public override bool Direct => link.Direct;
-    public Quality Quality { get; set; }
-    public int Limit { get; set; }
-    public byte Monitor { get; set; }
+    public Quality Quality { get => quality; set { quality = value; Refresh(); } }
+    /// <summary>Os quadros por segundo pedidos. Zero deixa com o outro aparelho.</summary>
+    public int Limit { get => limit; set { limit = value; _ = Notify(); } }
+    public byte Monitor { get => monitor; set { monitor = value; Refresh(); } }
+    /// <summary>O cursor do outro aparelho. As versões até a 1.2 o mandam dentro da imagem, e aqui ele fica desconhecido.</summary>
+    public RemotePointer Pointer { get; private set; } = new();
+    public event Action? Pointed;
     public double Fps { get; private set; }
     public double Rate { get; private set; }
-    public void Refresh() => whole = true;
+    public void Refresh() { whole = true; _ = Notify(); }
+
+    FrameRequest Wanted(bool notice) => new(quality, link.Direct || limit == 0 ? limit : Math.Min(limit, FrameRequest.Online), Interlocked.Exchange(ref whole, false), monitor, true, notice);
+    Task Ask() => link.Send(Say.Next, Wanted(false).Pack());
+    /// <summary>Uma escolha nova vale já, mesmo com a tela do outro lado parada.</summary>
+    async Task Notify()
+    {
+        if (Volatile.Read(ref shown) == 0) return;
+        try { await link.Send(Say.Next, Wanted(true).Pack()); } catch (IOException) { }
+    }
 
     public override void Input(byte[] packet) { if (Rights.Control) inputs.Writer.TryWrite(packet); }
 
@@ -55,8 +68,8 @@ public sealed class PcViewing : Viewing
         var typing = Type();
         try
         {
-            async Task Ask() { bool all = whole; whole = false; await link.Send(Say.Next, new FrameRequest(Quality, Limit, all, Monitor).Pack()); }
-            await Ask();
+            // Dois pedidos: enquanto um quadro é desenhado aqui, o outro aparelho já lê, comprime e manda o seguinte.
+            await Ask(); await Ask();
             while (true)
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
@@ -64,7 +77,9 @@ public sealed class PcViewing : Viewing
                 var (kind, body) = await link.Receive(limit.Token);
                 if (kind == Say.End) { reason = Say.Object(body).Text("reason") is { Length: > 0 } why ? why : "O outro aparelho encerrou."; break; }
                 if (kind == Say.Info) { var info = Say.Object(body); Rights = new(true, info.Flag("files"), info.Flag("control")); Tell(); continue; }
+                if (kind == Say.Pointer) { Pointer = PointerWire.Read(Pointer, body); Pointed?.Invoke(); continue; }
                 if (kind != Say.Frame) continue;
+                shown = 1;
                 var frame = Frame.Unpack(body);
                 bytes += body.Length; if (!frame.Jpeg.IsEmpty) frames++;
                 if (clock.Elapsed.TotalSeconds >= 1)
@@ -92,8 +107,13 @@ public sealed class PcViewing : Viewing
         try
         {
             await foreach (var packet in inputs.Reader.ReadAllAsync())
+            {
                 // De vários movimentos seguidos do mouse, só o último importa.
-                if (packet[0] != 1 || !inputs.Reader.TryPeek(out var next) || next[0] != 1) await link.Send(Say.Input, packet);
+                if (packet[0] == 1 && inputs.Reader.TryPeek(out var next) && next[0] == 1) continue;
+                await link.Send(Say.Input, packet);
+                // Pela internet, cada movimento gasta mensagens do serviço.
+                if (packet[0] == 1 && !link.Direct) await Task.Delay(50);
+            }
         }
         catch (IOException) { }
     }
@@ -133,8 +153,9 @@ public sealed class Showing
 {
     readonly CancellationTokenSource stop = new();
     readonly ILink link; readonly IScreenSource screen; readonly RemoteInput input; readonly Lock typing = new();
-    readonly SemaphoreSlim asked = new(0, 1);
-    FrameRequest request; string reason = $"A pessoa deste {Here.Pc} parou a transmissão.";
+    readonly SemaphoreSlim asked = new(0);
+    readonly System.Collections.Concurrent.ConcurrentQueue<long> travelling = new();
+    readonly Lock asking = new(); FrameRequest request; bool whole, modern; double trip; string reason = $"A pessoa deste {Here.Pc} parou a transmissão.";
     Rights rights;
 
     internal Showing(Device viewer, ILink link, Rights rights, IScreenSource screen, Action<int, int, int, int> emit)
@@ -168,12 +189,14 @@ public sealed class Showing
 
     internal async Task Run()
     {
-        Task drawing = Task.CompletedTask, reading = Task.CompletedTask;
+        Task drawing = Task.CompletedTask, reading = Task.CompletedTask, pointing = Task.CompletedTask;
         using var over = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
         try
         {
             await Tell();
-            drawing = Draw(over.Token);
+            // Linhas próprias, porque as duas esperam por tempos curtos e exatos.
+            drawing = Task.Factory.StartNew(() => Draw(over.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            pointing = Task.Factory.StartNew(() => Point(over.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             while (true)
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(over.Token);
@@ -182,7 +205,7 @@ public sealed class Showing
                 if (await Task.WhenAny(receiving, drawing) == drawing) { await drawing; break; }
                 var (kind, body) = await receiving;
                 if (kind == Say.End) { reason = ""; break; }
-                if (kind == Say.Next) { request = FrameRequest.Unpack(body); if (asked.CurrentCount == 0) asked.Release(); }
+                if (kind == Say.Next) Take(body);
                 else if (kind == Say.Input && rights.Control) lock (typing) if (rights.Control) input.Accept(body, screen.Bounds(request.Monitor));
             }
         }
@@ -195,25 +218,91 @@ public sealed class Showing
             try { await reading; } catch (Exception e) when (e is IOException or OperationCanceledException) { }
             if (reason != "") await link.Bye(reason);
             await link.DisposeAsync();
-            try { await drawing; } catch (Exception e) when (e is IOException or OperationCanceledException or System.Runtime.InteropServices.ExternalException) { }
+            foreach (var one in new[] { drawing, pointing })
+                try { await one; } catch (Exception e) when (e is IOException or OperationCanceledException or System.Runtime.InteropServices.ExternalException) { }
         }
     }
 
-    async Task Draw(CancellationToken over)
+    void Take(byte[] body)
     {
-        await Task.Yield();
+        var next = FrameRequest.Unpack(body);
+        lock (asking) { whole |= next.Whole; request = next; modern |= body.Length > 4; }
+        if (next.Notice) return;
+        if (travelling.TryDequeue(out long left) && left != 0) Volatile.Write(ref trip, Stopwatch.GetElapsedTime(left).TotalMilliseconds);
+        // Quem vê nunca tem mais de dois pedidos abertos. O que passar disso não acumula.
+        if (asked.CurrentCount < 2) asked.Release();
+    }
+
+    FrameRequest Wanted(int count)
+    {
+        lock (asking) return request with { Whole = whole, Monitor = request.Monitor < count ? request.Monitor : (byte)0, Apart = request.Apart && screen.Pointer is not null };
+    }
+
+    void Draw(CancellationToken over)
+    {
+        using var pace = new Pace();
         var encoder = new ScreenEncoder(link.Direct);
+        var clock = Stopwatch.StartNew(); double due = 0; var sending = Task.CompletedTask;
         while (true)
         {
-            await asked.WaitAsync(over);
-            await Task.Delay(encoder.Delay(request), over);
-            var now = request; int count = screen.Count;
-            if (now.Monitor >= count) now = now with { Monitor = 0 };
-            using var pixels = screen.Capture(now.Monitor);
-            over.ThrowIfCancellationRequested();
-            // Sem imagem, a conexão continua: a tela de permissão do administrador passa em instantes.
-            if (pixels is null) await Task.Delay(300, over);
-            await link.Send(Say.Frame, (pixels is null ? new Frame(false, now.Monitor, count, 0, 0, 0, 0, default) : encoder.Encode(pixels, now, count)).Pack());
+            asked.Wait(over);
+            if (Interlocked.Exchange(ref trip, 0) is > 0 and var took) encoder.Travelled(took, request);
+            double since = clock.Elapsed.TotalMilliseconds; bool sharp = false; Frame frame;
+            while (true)
+            {
+                pace.Wait(due - clock.Elapsed.TotalMilliseconds, over);
+                int count = screen.Count; var now = Wanted(count); double period = now.Period(link.Direct);
+                // O próximo horário conta a partir do anterior, para um atraso pequeno não virar quadro perdido.
+                double began = clock.Elapsed.TotalMilliseconds; due = Math.Max(due + period, began);
+                using var pixels = screen.Capture(now.Monitor, encoder.Seen(now), !now.Apart);
+                over.ThrowIfCancellationRequested();
+                // Sem imagem, a conexão continua: a tela de permissão do administrador passa em instantes.
+                if (pixels is null) { pace.Wait(300, over); frame = new(false, now.Monitor, count, 0, 0, 0, 0, default); break; }
+                if (pixels == Pixels.Same) due = began + Math.Min(period, 4);
+                else
+                {
+                    if (now.Whole) lock (asking) whole = false;
+                    frame = encoder.Encode(pixels, now, count);
+                    if (!frame.Jpeg.IsEmpty) break;
+                    // Quem não sabe dizer se a tela mudou precisa ler tudo de novo; com ela parada, isso acontece menos vezes.
+                    if (pixels.Mark == 0) due = Math.Max(due, began + 40);
+                }
+                // Com a tela parada, a resposta espera a próxima mudança em vez de ir vazia a cada instante.
+                double quiet = clock.Elapsed.TotalMilliseconds - since;
+                if (quiet > 350 && !sharp && encoder.Sharpen(count) is { } better) { frame = better; break; }
+                if (quiet > (!modern ? 250 : link.Direct ? 500 : 2000)) { frame = new(false, now.Monitor, count, 0, 0, 0, 0, default); break; }
+            }
+            // O quadro anterior termina de sair antes; enquanto este viaja, o próximo já é preparado.
+            Finish(sending, over);
+            travelling.Enqueue(frame.Jpeg.IsEmpty ? 0 : Stopwatch.GetTimestamp());
+            sending = link.Send(Say.Frame, frame.Pack());
+        }
+    }
+
+    static void Finish(Task sending, CancellationToken over)
+    {
+        try { sending.Wait(over); } catch (AggregateException e) when (e.InnerException is { } why) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(why); }
+    }
+
+    /// <summary>O cursor vai por fora da imagem: chega antes do quadro e não faz a tela inteira ser lida de novo.</summary>
+    void Point(CancellationToken over)
+    {
+        using var pace = new Pace();
+        byte[] sent = []; long drawn = long.MinValue; int tick = 0; double wait = link.Direct ? 8 : 100;
+        while (true)
+        {
+            pace.Wait(wait, over);
+            var now = Wanted(screen.Count);
+            if (!now.Apart || screen.Pointer is not { } at) continue;
+            var bounds = screen.Bounds(now.Monitor);
+            if (at.Visible && at.Shape != drawn && tick++ % 4 == 0)
+            {
+                drawn = at.Shape;
+                if (screen.Shape(at.Shape) is { } shape) Finish(link.Send(Say.Pointer, PointerWire.Draw(shape, bounds), over), over);
+            }
+            var place = PointerWire.Place(at, bounds, now.Monitor);
+            if (place.AsSpan().SequenceEqual(sent)) continue;
+            Finish(link.Send(Say.Pointer, sent = place, over), over);
         }
     }
 }

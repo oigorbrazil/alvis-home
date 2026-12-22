@@ -35,7 +35,11 @@ final class Viewing {
     private final BlockingQueue<byte[]> inputs = new ArrayBlockingQueue<>(256);
     private static final byte[] LAST = new byte[0];
     volatile boolean control;
-    volatile int quality, monitor;
+    /** Quadros por segundo. Zero é o automático. */
+    static final int[] PACES = {0, 15, 30, 60, 120};
+    /** O máximo pela internet, para caber no serviço de reserva. */
+    static final int ONLINE = 15;
+    volatile int quality, monitor, limit;
     volatile double fps;
     private volatile boolean whole = true;
 
@@ -71,7 +75,7 @@ final class Viewing {
 
     private void ask() throws IOException {
         boolean all = whole; whole = false;
-        link.send(Link.NEXT, new byte[] {(byte) quality, 0, (byte) (all ? 1 : 0), (byte) monitor});
+        link.send(Link.NEXT, new byte[] {(byte) quality, (byte) limit, (byte) (all ? 1 : 0), (byte) monitor});
     }
 
     private void run() {
@@ -88,7 +92,8 @@ final class Viewing {
         }, "alvis-comandos");
         typing.start();
         try {
-            ask();
+            // Dois pedidos abertos: enquanto um quadro viaja, o próximo já é preparado.
+            ask(); ask();
             long since = System.nanoTime(); int frames = 0;
             while (true) {
                 Link.Record found = link.receive(15_000);

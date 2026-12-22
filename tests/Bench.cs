@@ -1,9 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
-#if WINDOWS
-using System.Drawing.Imaging;
-#endif
 
 namespace AlvisHome.Tests;
 
@@ -15,11 +12,36 @@ sealed class PaintedScreen(string name, int count = 1) : IScreenSource
     internal bool Blocked;
     public int Count => count;
     public Rectangle Bounds(int monitor) => new(monitor * 1920, 0, 1920, 1080);
-    public Bitmap? Capture(int monitor)
+    /// <summary>Nulo faz o papel de um sistema que não sabe do cursor.</summary>
+    internal PointerSpot? Spot;
+    internal bool Painted;
+    public PointerSpot? Pointer => Spot;
+    public PointerShape? Shape(long id) => id == 100 ? PointerShape.Arrow : new(2, 3, 1, 1, [.. Enumerable.Repeat((int)id, 6)]);
+    public Pixels? Capture(int monitor, long seen = 0, bool pointer = true)
     {
         Interlocked.Increment(ref Reads);
+        Painted = pointer;
         if (Blocked) return null;
-        var image = new Bitmap(1920, 1080, PixelFormat.Format32bppRgb);
+        if (Rolling) return Roll(monitor, seen);
+        // A marca só muda com o passo, como na placa de vídeo.
+        long mark = monitor * 1000 + Step + 1; if (mark == seen) return Pixels.Same;
+        var made = new Pixels(1920, 1080) { Mark = mark }; Images.Over(made.Data, 1920, new(0, 0, 1920, 1080), image => Paint(image, monitor)); return made;
+    }
+
+    /// <summary>A tela inteira rolando sem parar, como um texto longo em um monitor de 144 Hz.</summary>
+    internal bool Rolling;
+    int[]? still;
+    Pixels Roll(int monitor, long seen)
+    {
+        long mark = Stopwatch.GetTimestamp() * 144 / Stopwatch.Frequency; if (mark == seen) return Pixels.Same;
+        if (still is null) { var one = new int[1920 * 1080]; Images.Over(one, 1920, new(0, 0, 1920, 1080), image => { Paint(image, monitor); using var draw = Graphics.FromImage(image); using var font = new Font("Segoe UI", 13); for (int i = 0; i < 40; i++) draw.DrawString(string.Concat(Enumerable.Repeat($"linha {i} de um texto comprido, ", 8)), font, Brushes.Black, 20, i * 27); }); still = one; }
+        var made = new Pixels(1920, 1080) { Mark = mark }; int from = (int)(mark * 5 % 1080) * 1920;
+        still.AsSpan(from).CopyTo(made.Data); still.AsSpan(0, from).CopyTo(made.Data.AsSpan(still.Length - from));
+        return made;
+    }
+
+    void Paint(Bitmap image, int monitor)
+    {
         using var draw = Graphics.FromImage(image);
         draw.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
         using var sky = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 1920, 1080), monitor == 0 ? Color.FromArgb(38, 60, 92) : Color.FromArgb(80, 52, 40), Color.FromArgb(150, 170, 176), 65f);
@@ -31,7 +53,6 @@ sealed class PaintedScreen(string name, int count = 1) : IScreenSource
         for (int i = 0; i < 9; i++) draw.FillRectangle(Brushes.LightGray, 344, 350 + i * 44, 480 + i * 53 % 420, 14);
         draw.FillRectangle(Brushes.Black, 0, 1032, 1920, 48);
         draw.DrawString($"passo {Step}", small, Brushes.White, 1760, 1040);
-        return image;
     }
 }
 

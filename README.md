@@ -22,12 +22,15 @@ Na página de [versões](https://github.com/oigorbrazil/alvis-home/releases/late
 
 Para enviar arquivos, solte-os no cartão. Eles chegam em `Downloads\Alvis Home`, ou na pasta escolhida em Configurações.
 
+Na janela da tela, ao lado da qualidade, escolha os quadros por segundo: automático, 15, 30, 60 ou 120. Na rede local, o automático vai até 60. O cursor do outro aparelho aparece por cima da imagem, em tamanho fácil de ver, e o deste vira um ponto discreto. Quando você usa o mouse de lá, só o cursor de lá aparece. Para tudo isso, os dois lados precisam da versão 1.3 ou mais nova.
+
 O Windows e o Mac podem perguntar se o Alvis Home usa a rede local. Com **Permitir**, a tela e os arquivos vão direto pela rede local. Sem isso, tudo funciona pela internet, mais devagar.
 
 ### No celular Android
 
 Instale `AlvisHome.apk` e entre com a mesma conta. No celular você vê o painel, abre a tela dos PCs, usa mouse e teclado se o PC liberar e envia arquivos, também pelo **Compartilhar** de outros apps.
 
+- O menu **⋮** da tela tem a qualidade e os quadros por segundo.
 - Toque clica, segurar é o botão direito, arrastar arrasta. Dois dedos rolam ou aproximam.
 - Os PCs precisam da versão atual do `AlvisHome.exe`. Uma cópia antiga não reconhece o celular.
 - O caminho contrário, ver a tela do celular no PC, usa o app Alvis: abra o cartão do celular no PC e, no menu do app Alvis, entre em **Sessões** e toque em **Mostrar minha tela em NOME · Home**.
@@ -66,7 +69,8 @@ Depois de instalar, entre com a mesma conta. Já dá para ver os outros aparelho
 - O Alvis Home do celular não mostra a tela do próprio celular nem recebe arquivos.
 - Ao sair do app, a tela do PC fecha depois de 30 segundos. Um envio em andamento continua.
 - A tela de permissão do Windows (UAC) não aparece nem pode ser controlada.
-- Pela internet, a velocidade é limitada pelo plano gratuito do serviço da conta.
+- Pela internet, a velocidade é limitada pelo plano gratuito do serviço da conta: no máximo 15 quadros por segundo.
+- A leitura pela placa de vídeo, a mais rápida, depende do Windows 11 ou de uma placa que a aceite. Sem ela, o PC mostrado não passa de uns 25 quadros por segundo.
 
 ## Desenvolver
 

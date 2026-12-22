@@ -113,6 +113,76 @@ static class ScreenTests
         await Check.Until(() => back, "a imagem volta");
     }
 
+    /// <summary>Uma tela inteira rolando: a pior situação para o ritmo.</summary>
+    static async Task RitmoEscolhido()
+    {
+        var (service, a, b, view) = await Watch(); using var _ = service; await using var __ = a; await using var ___ = b;
+        b.Screen.Rolling = true; int frames = 0; view.Show = f => { if (!f.Jpeg.IsEmpty) Interlocked.Increment(ref frames); return Task.CompletedTask; };
+        foreach (var (limit, least, most) in new[] { (15, 12, 17), (30, 25, 33), (60, 45, 66), (0, 45, 66) })
+        {
+            view.Limit = limit; await Task.Delay(300);
+            int before = frames; var clock = System.Diagnostics.Stopwatch.StartNew(); await Task.Delay(1500);
+            double rate = (frames - before) / clock.Elapsed.TotalSeconds; Console.WriteLine($"  pedido {limit}: {rate:0.0} quadros por segundo");
+            // As máquinas do GitHub não têm placa de vídeo nem tempo garantido: lá só o teto é cobrado.
+            Check.That(rate <= most && (rate >= least || Environment.GetEnvironmentVariable("CI") is not null), $"ritmo com {limit}: {rate:0.0}");
+        }
+    }
+
+    static async Task CursorSeparadoDaImagem()
+    {
+        var (service, a, b) = await HomeTests.Two(monitors: 2); using var _ = service; await using var __ = a; await using var ___ = b;
+        b.Screen.Spot = new(true, 960, 540, 7);
+        await using var view = (PcViewing)await a.Node.View(a.See("ESTÚDIO"));
+        int frames = 0; view.Show = f => { if (!f.Jpeg.IsEmpty) frames++; return Task.CompletedTask; };
+        await Check.Until(() => frames > 0 && view.Pointer is { Visible: true, Shape: not null }, "lugar e desenho");
+        Check.That(!b.Screen.Painted, "a imagem vem sem o cursor");
+        Check.That(Math.Abs(view.Pointer.X - .5) < .001 && Math.Abs(view.Pointer.Y - .5) < .001 && view.Pointer.Shape is { Width: 2, Height: 3, HotX: 1, HotY: 1 } && view.Pointer.Shape.Data.All(p => p == 7) && view.Pointer.Across == 1920, "igual ao de lá");
+        int before = frames; b.Screen.Spot = new(true, 1919, 0, 9);
+        await Check.Until(() => view.Pointer.X == 1 && view.Pointer.Y == 0 && view.Pointer.Shape!.Data[0] == 9, "move e troca de desenho");
+        Check.Same(before, frames, "mover o cursor não gasta quadros");
+        b.Screen.Spot = new(true, 2000, 10, 9); await Check.Until(() => !view.Pointer.Visible, "no outro monitor, some");
+        view.Monitor = 1; await Check.Until(() => view.Pointer is { Visible: true, Monitor: 1 }, "e aparece quando ele é aberto");
+        b.Screen.Spot = null; b.Screen.Step++; await Check.Until(() => b.Screen.Painted, "sem saber do cursor, ele vai na imagem");
+    }
+
+    /// <summary>Uma conexão de memória, para um dos lados poder fazer o papel de uma versão antiga.</summary>
+    sealed class Pipe(System.Threading.Channels.Channel<(byte, byte[])> send, System.Threading.Channels.Channel<(byte, byte[])> receive) : ILink
+    {
+        internal static (Pipe, Pipe) Pair() { var (a, b) = (System.Threading.Channels.Channel.CreateUnbounded<(byte, byte[])>(), System.Threading.Channels.Channel.CreateUnbounded<(byte, byte[])>()); return (new(a, b), new(b, a)); }
+        public bool Direct => true;
+        public Task Send(byte kind, ReadOnlyMemory<byte> body = default, CancellationToken stop = default) { send.Writer.TryWrite((kind, body.ToArray())); return Task.CompletedTask; }
+        public async Task<(byte Kind, byte[] Body)> Receive(CancellationToken stop = default) { try { return await receive.Reader.ReadAsync(stop); } catch (System.Threading.Channels.ChannelClosedException e) { throw new IOException("fim", e); } }
+        public ValueTask DisposeAsync() { send.Writer.TryComplete(); return ValueTask.CompletedTask; }
+    }
+
+    static async Task QuemVeAindaNaVersaoAntiga()
+    {
+        var (old, link) = Pipe.Pair(); var screen = new PaintedScreen("SALA") { Spot = new(true, 5, 5, 1) };
+        var show = new Showing(new("x", "ANTIGO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false), screen, (_, _, _, _) => { }); var running = show.Run();
+        int full = 0;
+        for (int i = 0; i < 5; i++)
+        {
+            await old.Send(Say.Next, new byte[] { 0, 0, (byte)(i == 0 ? 1 : 0), 0 });
+            (byte Kind, byte[] Body) got; do { got = await old.Receive(new CancellationTokenSource(5000).Token); Check.That(got.Kind != Say.Pointer, "nada que ela não conheça"); } while (got.Kind != Say.Frame);
+            var frame = Frame.Unpack(got.Body); if (frame.Whole) full++; screen.Step++;
+        }
+        Check.That(full >= 1 && screen.Painted, "imagem inteira e com o cursor desenhado");
+        show.Stop(); await running.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    static async Task QuemMostraAindaNaVersaoAntiga()
+    {
+        var (link, old) = Pipe.Pair(); var limits = new List<byte>(); int frames = 0;
+        await using var view = new PcViewing(new("x", "ANTIGO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false));
+        view.Show = f => { frames++; return Task.CompletedTask; }; view.Limit = 30;
+        // Como na 1.2: um pedido guardado no máximo, e só os quatro primeiros bytes lidos.
+        var asked = new SemaphoreSlim(0, 1); using var over = new CancellationTokenSource();
+        var reading = Task.Run(async () => { try { while (true) { var (kind, body) = await old.Receive(over.Token); if (kind != Say.Next) continue; lock (limits) limits.Add(body[1]); if (asked.CurrentCount == 0) asked.Release(); } } catch (Exception e) when (e is OperationCanceledException or IOException) { } });
+        for (int i = 0; i < 20; i++) { Check.That(await asked.WaitAsync(3000), $"continua pedindo, vez {i + 1}"); await old.Send(Say.Frame, new Frame(false, 0, 1, 0, 0, 0, 0, default).Pack()); if (i == 9) view.Refresh(); }
+        await Check.Until(() => frames == 20, "todos os quadros"); lock (limits) Check.That(limits.Contains(30), "o ritmo escolhido vale lá também");
+        Check.That(!view.Pointer.Known, "cursor desconhecido"); over.Cancel(); await reading;
+    }
+
     /// <summary>O tamanho escrito dentro do próprio JPEG.</summary>
     static (int, int) Jpeg(Frame frame)
     {
@@ -124,12 +194,29 @@ static class ScreenTests
 
 #if WINDOWS
     /// <summary>Lê a tela real uma vez, só para saber se o Windows entrega a imagem. Nada é guardado.</summary>
+    /// <summary>O cursor de texto do Windows inverte o fundo. Aqui ele vira preto com contorno branco, para aparecer sobre qualquer cor.</summary>
+    static Task DesenhoDosCursores()
+    {
+        var screen = new DesktopScreen();
+        foreach (var (id, name) in new[] { (32512, "seta"), (32513, "texto"), (32649, "mão") })
+        {
+            var shape = screen.Shape(LoadCursorW(0, id)) ?? throw new Exception("sem desenho: " + name);
+            Check.That(shape.Width >= 32 && shape.HotX < shape.Width && shape.HotY < shape.Height, name + ": medidas");
+            Check.That(shape.Data.Contains(-1) && shape.Data.Any(p => (uint)p >> 24 > 128 && (p & 0xFFFFFF) < 0x404040 && (p & 255) < 64 && (p >> 8 & 255) < 64) && shape.Data.Count(p => p == 0) > shape.Data.Length / 2, name + ": branco, preto e o resto transparente");
+        }
+        return Task.CompletedTask;
+    }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint LoadCursorW(nint instance, nint name);
+
     static Task CapturaDoWindows()
     {
         var screen = new DesktopScreen();
         using var image = screen.Capture(0);
         if (image is null) { Console.WriteLine("  (tela bloqueada: não conferido)"); return Task.CompletedTask; }
         Check.Same(screen.Bounds(0).Size, image.Size, "tamanho em pixels reais");
+        var clock = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 20; i++) screen.Capture(0)!.Dispose();
+        Console.WriteLine($"  {(image.Mark != 0 ? "pela placa de vídeo" : "pela cópia comum")}, {clock.Elapsed.TotalMilliseconds / 20:0.0} ms por leitura");
+        using var slow = DesktopScreen.Slow(screen.Bounds(0), true)!; Check.Same(image.Size, slow.Size, "a reserva lê o mesmo tamanho");
         var frame = new ScreenEncoder(true).Encode(image, new(Quality.High), 1);
         Check.That(frame.Whole && frame.Jpeg.Length > 5000, "quadro");
         return Task.CompletedTask;

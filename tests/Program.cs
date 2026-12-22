@@ -38,7 +38,7 @@ static class Program
             catch (Exception e)
             {
                 bad++;
-                var why = e is AggregateException all ? all.InnerException! : e;
+                var why = e is AggregateException all ? all.InnerException! : e; if (why is System.Reflection.TargetInvocationException { InnerException: { } inner }) why = inner;
                 Console.WriteLine($"FALHA {name}: {why.Message}\n{string.Join('\n', (why.StackTrace ?? "").Split('\n').Take(6))}");
             }
         }

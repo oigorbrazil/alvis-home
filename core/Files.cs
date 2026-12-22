@@ -10,7 +10,7 @@ namespace AlvisHome;
 /// <summary>Os tipos de registro que passam em uma conexão.</summary>
 static class Say
 {
-    internal const byte Next = 1, Input = 2, Frame = 3, Info = 4, End = 5, Begin = 6, Ready = 7, File = 8, Data = 9, Close = 10, Ack = 11, Saved = 12;
+    internal const byte Next = 1, Input = 2, Frame = 3, Info = 4, End = 5, Begin = 6, Ready = 7, File = 8, Data = 9, Close = 10, Ack = 11, Saved = 12, Pointer = 13;
 
     internal static Task Json(this ILink link, byte kind, JsonObject data) => link.Send(kind, Encoding.UTF8.GetBytes(data.ToJsonString()));
     internal static JsonObject Object(byte[] body)

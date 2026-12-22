@@ -24,11 +24,12 @@ sealed class ViewerWindow : FrameWindow
     readonly Panel stage = new() { Background = Brushes.Black };
     readonly ContentControl cover = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch }, light = new();
     readonly TextBlock status = Muted("", 12.5).OneLine(), tip = Muted("", 12.5); readonly Border tools; readonly Button send, monitor, shoot, wide, leaveWide; readonly CheckBox hands;
-    readonly ComboBox quality, zoom; readonly RemoteKeys keys;
-    CancellationTokenSource stop = new(); Viewing? viewing; WriteableBitmap? canvas; IPointer? grip; int count = 1, place; bool closed, kept; long moved, saved; double wheel;
+    readonly ComboBox quality, zoom, pace; readonly Canvas over = new() { IsHitTestVisible = false, ClipToBounds = true }; readonly Image ghost = new() { IsVisible = false, Stretch = Stretch.Fill }; readonly RemoteKeys keys;
+    CancellationTokenSource stop = new(); Viewing? viewing; WriteableBitmap? canvas; IPointer? grip; int count = 1, place; bool closed, kept; long saved; double wheel; Point? hand; PointerShape? drawn; readonly DispatcherTimer settle;
     internal Viewing? Viewing => viewing;
     internal WriteableBitmap? Shown => canvas;
     internal Image Screen => image;
+    internal Image Ghosted => ghost;
 
     internal ViewerWindow(MainWindow home, Device device)
     {
@@ -41,21 +42,23 @@ sealed class ViewerWindow : FrameWindow
         Lead.Content = Between(Symbol(Icon(device), 17, "Ink").At(4, 0, 10, 0), Across(Label(device.Name, 13.5, true).OneLine().With(t => t.MaxWidth = 260), light.At(12, 0, 7, 0), status).With(p => { p.HorizontalAlignment = HorizontalAlignment.Left; p.IsHitTestVisible = false; }));
 
         // Ferramentas ---------------------------------------------------------------------------------------
-        quality = Choice("Qualidade", ["Automática", "Econômica", "Equilibrada", "Alta"], 0, i => { if (viewing is PcViewing pc) { pc.Quality = (Quality)i; pc.Refresh(); } }, 124);
+        quality = Choice("Qualidade", ["Automática", "Econômica", "Equilibrada", "Alta"], 0, i => { if (viewing is PcViewing pc) { pc.Quality = (Quality)i; } }, 124);
+        pace = Choice("Quadros por segundo", [.. FrameRequest.Choices.Select(f => f == 0 ? "FPS automático" : $"{f} fps")], Array.IndexOf(FrameRequest.Choices, node.Settings.Fps), i => { node.Settings.Fps = FrameRequest.Choices[i]; if (viewing is PcViewing pc) pc.Limit = FrameRequest.Choices[i]; }, 134);
         zoom = Choice("Tamanho da imagem", ["Ajustar", "100%", "150%", "200%"], 0, _ => Fit(), 96);
-        monitor = Button("Monitor", () => { if (viewing is PcViewing pc) { pc.Monitor = (byte)((pc.Monitor + 1) % count); pc.Refresh(); } }, false, "monitor");
+        monitor = Button("Monitor", () => { if (viewing is PcViewing pc) { pc.Monitor = (byte)((pc.Monitor + 1) % count); } }, false, "monitor");
         hands = Switch("Mouse e teclado", false, on => { if (on) image.Focus(); else Release(true); Words(); }, Label("Mouse e teclado", 13));
         send = IconButton("send", "Enviar arquivos", () => _ = Run(this, () => home.PickFiles(device, this)), 34, 16);
         shoot = IconButton("image", "Salvar imagem", () => _ = Run(this, Shoot), 34, 17);
         wide = IconButton("fit", "Tela cheia (⌃⌘F)", Wide, 34, 17);
         var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        foreach (var one in new Control[] { quality, zoom, monitor, hands, tip }) left.Children.Add(one.At(0, 3, 10, 3));
+        foreach (var one in new Control[] { quality, pace, zoom, monitor, hands, tip }) left.Children.Add(one.At(0, 3, 10, 3));
         hands.Margin = new(4, 3, 12, 3);
         tools = new Border { Padding = new(12, 5, 8, 5), BorderThickness = new(0, 0, 0, 1), Child = Between(null, left, Across(send, shoot, wide)) }.Tone(Border.BackgroundProperty, "Pane").Tone(Border.BorderBrushProperty, "Edge");
         leaveWide = Button("Sair da tela cheia · ⌃⌘F", Wide);
         leaveWide.HorizontalAlignment = HorizontalAlignment.Right; leaveWide.VerticalAlignment = VerticalAlignment.Top; leaveWide.Margin = new(14); leaveWide.Opacity = .85; leaveWide.IsVisible = leaveWide.Focusable = false;
 
-        view.Content = image; stage.Children.Add(view); stage.Children.Add(cover); stage.Children.Add(leaveWide);
+        over.Children.Add(ghost); RenderOptions.SetBitmapInterpolationMode(ghost, BitmapInterpolationMode.HighQuality);
+        view.Content = new Panel { Children = { image, over } }; stage.Children.Add(view); stage.Children.Add(cover); stage.Children.Add(leaveWide);
         Page.Content = new DockPanel { Children = { tools.Docked(Dock.Top), stage } };
         image.Named("Tela de " + device.Name);
         RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
@@ -82,7 +85,10 @@ sealed class ViewerWindow : FrameWindow
             if (!now.IsLeftButtonPressed && !now.IsRightButtonPressed && !now.IsMiddleButtonPressed) { grip?.Capture(null); grip = null; }
             e.Handled = true;
         };
-        image.PointerMoved += (_, e) => { if (!Hands || Environment.TickCount64 - moved < 16) return; moved = Environment.TickCount64; Point(1, e); };
+        image.PointerMoved += (_, e) => { if (!Hands) return; if (Point(1, e)) { hand = e.GetPosition(image); settle!.Stop(); settle.Start(); } else hand = null; Ghost(); };
+        image.SizeChanged += (_, _) => Ghost();
+        // Enquanto a mão se move, o cursor de lá acompanha sem esperar a viagem de ida e volta. Logo depois, vale o lugar que o outro aparelho diz.
+        settle = new() { Interval = TimeSpan.FromMilliseconds(300) }; settle.Tick += (_, _) => { settle.Stop(); hand = null; Ghost(); };
         view.AddHandler(PointerWheelChangedEvent, (_, e) =>
         {
             if (!Hands) return;
@@ -113,6 +119,7 @@ sealed class ViewerWindow : FrameWindow
     /// <summary>Com o teclado no outro aparelho, ⌘W e os outros atalhos vão para lá.</summary>
     protected override bool Grabs => Hands && image.IsFocused;
     void Later() => Dispatcher.UIThread.Post(Words);
+    void Pointed() => Dispatcher.UIThread.Post(Ghost, DispatcherPriority.Render);
 
     // ---- Conexão ------------------------------------------------------------------------------------------
 
@@ -126,7 +133,7 @@ sealed class ViewerWindow : FrameWindow
             var open = await node.View(device, step => Dispatcher.UIThread.Post(() => { if (!closed && viewing is null && stop == mine) { int cut = step.IndexOf(". ", StringComparison.Ordinal); Cover(cut < 0 ? step : step[..cut], cut < 0 ? "" : step[(cut + 2)..], Button("Cancelar", Close)); } }), stop.Token);
             if (closed) { await open.DisposeAsync(); return; }
             viewing = open; open.Changed += Later;
-            if (open is PcViewing pc) pc.Quality = (Quality)quality.SelectedIndex;
+            if (open is PcViewing pc) { pc.Pointed += Pointed; pc.Limit = node.Settings.Fps; if (quality.SelectedIndex > 0) pc.Quality = (Quality)quality.SelectedIndex; }
             if (open is PhoneViewing) Cover("Agora, no celular", $"No menu do Alvis, entre em Sessões e toque em “Mostrar minha tela em {node.Listed}”. A imagem aparece aqui.", Button("Cancelar", Close));
             open.Show = Draw; Words();
             string why = await open.Ended;
@@ -176,7 +183,7 @@ sealed class ViewerWindow : FrameWindow
             using (var into = canvas.Lock())
                 for (int y = 0; y < h; y++) System.Runtime.InteropServices.Marshal.Copy(pixels, y * w, into.Address + (nint)(frame.Y + y) * into.RowBytes + frame.X * 4, w);
             image.InvalidateVisual();
-            if (frame.Count != count || frame.Monitor != place) { (count, place) = (frame.Count, frame.Monitor); Words(); }
+            if (frame.Count != count || frame.Monitor != place) { (count, place) = (frame.Count, frame.Monitor); Words(); Ghost(); }
             if (cover.Content is not null) { cover.Content = null; Words(); if (IsActive) image.Focus(); }
             if (!kept || Environment.TickCount64 - saved > 30_000) Save(canvas, false);
         }, DispatcherPriority.Render);
@@ -206,7 +213,7 @@ sealed class ViewerWindow : FrameWindow
         status.Text = !live ? "" : viewing is PcViewing now ? (now.Direct ? "Direto na rede" : "Pela internet") + (now.Fps >= 2 ? $" · {now.Fps:0} fps" : "") : "Ao vivo";
         // Com a tela parada quase nada é enviado; o número só ajuda quando há movimento.
         status.Hint(viewing is PcViewing { Rate: > 0 } rate ? Size(rate.Rate) + "/s" : "");
-        quality.IsVisible = pc; monitor.IsVisible = pc && count > 1; send.IsVisible = pc;
+        quality.IsVisible = pace.IsVisible = pc; pace.Hint(viewing is PcViewing { Direct: false } ? $"Quadros por segundo. Pela internet, o máximo é {FrameRequest.Online}." : "Quadros por segundo"); Ghost(); monitor.IsVisible = pc && count > 1; send.IsVisible = pc;
         monitor.Hint($"Este aparelho tem {count} monitores. Clique para ver o próximo.");
         if (monitor.Content is StackPanel { Children: [.., TextBlock label] }) label.Text = $"Monitor {place + 1} de {count}";
         monitor.Named($"Monitor {place + 1} de {count}. Ver o próximo");
@@ -243,6 +250,44 @@ sealed class ViewerWindow : FrameWindow
         if (file?.TryGetLocalPath() is not { } path) return;
         await File.WriteAllBytesAsync(path, data.ToArray());
         Tell("Imagem salva.");
+    }
+
+    // ---- Cursor -------------------------------------------------------------------------------------------
+
+    /// <summary>Um ponto discreto no lugar do cursor deste Mac, para o do outro aparelho sobressair.</summary>
+    static readonly Lazy<Cursor> dot = new(() =>
+    {
+        const int size = 16; using var picture = new RenderTargetBitmap(new(size, size));
+        using (var ink = picture.CreateDrawingContext()) ink.DrawEllipse(Brushes.White, new Pen(new SolidColorBrush(Colors.Black, .8), 1.5), new(size / 2d, size / 2d), 3.2, 3.2);
+        return new(picture, new(size / 2, size / 2));
+    });
+    static readonly Lazy<Cursor> none = new(() => new(StandardCursorType.None));
+
+    /// <summary>Põe o cursor do outro aparelho sobre a imagem e tira o deste Mac do caminho.</summary>
+    void Ghost()
+    {
+        if (closed) return;
+        var there = (viewing as PcViewing)?.Pointer;
+        bool live = canvas is not null && viewing is PcViewing && cover.Content is null, seen = live && there is { Visible: true } && there.Monitor == place;
+        image.Cursor = !live || !Hands && !seen ? null : Hands && seen ? none.Value : dot.Value;
+        ghost.IsVisible = seen;
+        if (!seen) return;
+        var room = image.Bounds.Size; double fit = Math.Min(room.Width / canvas!.PixelSize.Width, room.Height / canvas.PixelSize.Height), wide = canvas.PixelSize.Width * fit, tall = canvas.PixelSize.Height * fit;
+        if (!(fit > 0)) return;
+        var shape = there!.Shape ?? PointerShape.Arrow;
+        if (!ReferenceEquals(shape, drawn))
+        {
+            drawn = shape;
+            var made = new WriteableBitmap(new(shape.Width, shape.Height), new(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+            using (var into = made.Lock()) for (int y = 0; y < shape.Height; y++) System.Runtime.InteropServices.Marshal.Copy(shape.Data, y * shape.Width, into.Address + y * into.RowBytes, shape.Width);
+            var old = ghost.Source as IDisposable; ghost.Source = made; old?.Dispose();
+        }
+        // No tamanho em que aparece lá, mas nunca menor do que um cursor comum daqui: em uma imagem reduzida, ele sumiria.
+        double size = Math.Max(wide / there.Across, 32d / Math.Max(shape.Width, shape.Height));
+        var at = hand ?? new((room.Width - wide) / 2 + there.X * wide, (room.Height - tall) / 2 + there.Y * tall);
+        at = image.TranslatePoint(at, over) ?? at;
+        (ghost.Width, ghost.Height) = (shape.Width * size, shape.Height * size);
+        Canvas.SetLeft(ghost, at.X - shape.HotX * size); Canvas.SetTop(ghost, at.Y - shape.HotY * size);
     }
 
     // ---- Controle -----------------------------------------------------------------------------------------

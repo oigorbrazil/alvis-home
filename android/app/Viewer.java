@@ -14,7 +14,7 @@ public class Viewer extends Page {
     private Device device; private Stage stage; private FrameLayout screen; private LinearLayout bar, keys; private FrameLayout cover; private TextView about, coverTitle, coverText; private LinearLayout coverButtons;
     private ImageView hands, board;
     private volatile Viewing viewing; private Stop stop = new Stop();
-    private volatile int count = 1, place; private boolean control, kept, gone; private int quality;
+    private volatile int count = 1, place; private boolean control, kept, gone; private int quality, pace;
     private final Set<Integer> held = new LinkedHashSet<>(); private final Map<Integer, TextView> sticky = new HashMap<>();
     private final Runnable away = () -> { if (viewing != null) { finishWith("A tela foi fechada porque você saiu do app."); } };
 
@@ -27,6 +27,7 @@ public class Viewer extends Page {
         device = App.device(getIntent().getStringExtra("device"));
         if (device == null) { finish(); return; }
         setTitle(device.name);
+        String chosen = App.home.setting("fps", ""); for (int one : Viewing.PACES) if (String.valueOf(one).equals(chosen)) pace = one;
         build(); connect();
     }
 
@@ -99,7 +100,7 @@ public class Viewer extends Page {
                 if (stop != mine || viewing != null || gone) return;
                 int cut = step.indexOf(". "); cover(cut < 0 ? step : step.substring(0, cut), cut < 0 ? "" : step.substring(cut + 2), ui.button("Cancelar", false, this::finish));
             }), mine, show);
-            made.quality = quality; viewing = made;
+            made.quality = quality; made.limit = pace; viewing = made;
             return made;
         }, made -> { if (gone || stop != mine) { made.end(); return; } words(); }, e -> { if (!gone && stop == mine) over(e instanceof Stop.Stopped ? "A conexão foi cancelada." : why(e)); });
     }
@@ -155,6 +156,7 @@ public class Viewer extends Page {
             if (stage.zoomed()) option(sheet, "monitor", "Ver a tela inteira", "", ui.ink, () -> { close(); stage.whole(); });
             for (int i = 0; count > 1 && i < count; i++) { int one = i; option(sheet, one == place ? "check" : "blank", "Monitor " + (one + 1), "", ui.ink, () -> { close(); on.monitor = one; on.refresh(); stage.whole(); }); }
             option(sheet, "image", "Qualidade", QUALITY[quality], ui.ink, this::quality);
+            option(sheet, "play", "Quadros por segundo", pace(pace) + (on.fps >= 1 ? " · agora em " + Math.round(on.fps) : ""), ui.ink, this::pace);
             option(sheet, "chevron-up", "Esconder a barra", control ? "O botão Voltar do celular traz a barra de novo" : "Toque na imagem para trazer a barra de novo", ui.ink, () -> { close(); bars(false); });
         }
         option(sheet, "send", "Enviar arquivos…", "", ui.ink, () -> { close(); trusted(device, () -> {
@@ -166,6 +168,13 @@ public class Viewer extends Page {
     private void quality() {
         LinearLayout sheet = sheet("image", "Qualidade da imagem", "A automática acompanha a velocidade da conexão."); ui.put(sheet, new Space(this), 1, 8, 0, 0, 0, 0);
         for (int i = 0; i < QUALITY.length; i++) { int one = i; option(sheet, one == quality ? "check" : "blank", QUALITY[one], "", ui.ink, () -> { close(); quality = one; Viewing on = viewing; if (on != null) { on.quality = one; on.refresh(); } }); }
+    }
+
+    private static String pace(int fps) { return fps == 0 ? "Automático" : fps + " fps"; }
+    private void pace() {
+        Viewing now = viewing;
+        LinearLayout sheet = sheet("play", "Quadros por segundo", now != null && !now.direct() ? "Pela internet, o máximo é " + Viewing.ONLINE + "." : "Mais quadros deixam o movimento mais suave e usam mais a rede."); ui.put(sheet, new Space(this), 1, 8, 0, 0, 0, 0);
+        for (int one : Viewing.PACES) option(sheet, one == pace ? "check" : "blank", pace(one), "", ui.ink, () -> { close(); pace = one; App.home.set("fps", String.valueOf(one)); Viewing on = viewing; if (on != null) on.limit = one; });
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

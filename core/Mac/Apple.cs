@@ -10,6 +10,7 @@ static unsafe partial class Apple
     const string Core = Frameworks + "CoreFoundation.framework/CoreFoundation", Graphics = Frameworks + "CoreGraphics.framework/CoreGraphics",
         Pictures = Frameworks + "ImageIO.framework/ImageIO", Services = Frameworks + "ApplicationServices.framework/ApplicationServices",
         Machine = Frameworks + "SystemConfiguration.framework/SystemConfiguration", Capture = Frameworks + "ScreenCaptureKit.framework/ScreenCaptureKit",
+        Media = Frameworks + "CoreMedia.framework/CoreMedia", Video = Frameworks + "CoreVideo.framework/CoreVideo",
         Runtime = "/usr/lib/libobjc.A.dylib", Base = "/usr/lib/libSystem.B.dylib";
 
     [StructLayout(LayoutKind.Sequential)] internal struct Point { public double X, Y; }
@@ -19,6 +20,7 @@ static unsafe partial class Apple
     // ---- CoreFoundation ---------------------------------------------------------------------------------
 
     [LibraryImport(Core)] internal static partial void CFRelease(nint item);
+    [LibraryImport(Core)] internal static partial nint CFRetain(nint item);
     [LibraryImport(Core)] private static partial nint CFStringCreateWithCharacters(nint allocator, char* text, nint length);
     [LibraryImport(Core)] private static partial nint CFStringGetLength(nint text);
     [LibraryImport(Core)] private static partial void CFStringGetCharacters(nint text, Range range, char* into);
@@ -121,8 +123,10 @@ static unsafe partial class Apple
 
     sealed class Answer { internal nint Item; internal string Problem = ""; internal bool Late; internal readonly ManualResetEventSlim Ready = new(); }
 
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Done(Block* block, nint item, nint error)
+    /// <summary>A resposta de quem só diz se houve um erro.</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])] static void Told(Block* block, nint error) => Hear(block, 0, error);
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])] static void Done(Block* block, nint item, nint error) => Hear(block, item, error);
+    static void Hear(Block* block, nint item, nint error)
     {
         var handle = GCHandle.FromIntPtr(block->Answer);
         var answer = (Answer)handle.Target!;
@@ -136,12 +140,13 @@ static unsafe partial class Apple
     }
 
     /// <summary>Chama algo que responde em outra linha de execução e espera a resposta. Quem recebe o objeto o solta.</summary>
-    static nint Await(Action<nint> call, out string problem)
+    const string Mute = "O macOS não respondeu.";
+    static nint Await(Action<nint> call, out string problem, bool alone = false)
     {
         var answer = new Answer();
-        var block = new Block { Kind = Symbol(Base, "_NSConcreteStackBlock"), Flags = 1 << 30, Invoke = (nint)(delegate* unmanaged[Cdecl]<Block*, nint, nint, void>)&Done, Shape = shape, Answer = GCHandle.ToIntPtr(GCHandle.Alloc(answer)) };
+        var block = new Block { Kind = Symbol(Base, "_NSConcreteStackBlock"), Flags = 1 << 30, Invoke = alone ? (nint)(delegate* unmanaged[Cdecl]<Block*, nint, void>)&Told : (nint)(delegate* unmanaged[Cdecl]<Block*, nint, nint, void>)&Done, Shape = shape, Answer = GCHandle.ToIntPtr(GCHandle.Alloc(answer)) };
         call((nint)(&block));
-        if (!answer.Ready.Wait(TimeSpan.FromSeconds(4))) lock (answer) if (!answer.Ready.IsSet) { answer.Late = true; problem = "O macOS não respondeu."; return 0; }
+        if (!answer.Ready.Wait(TimeSpan.FromSeconds(4))) lock (answer) if (!answer.Ready.IsSet) { answer.Late = true; problem = Mute; return 0; }
         problem = answer.Problem;
         return answer.Item;
     }
@@ -192,17 +197,137 @@ static unsafe partial class Apple
         finally { objc_release(content); }
     }
 
-    /// <summary>Uma imagem da tela, com o ponteiro do mouse.</summary>
-    internal static nint Photo(nint filter, int width, int height, out string problem)
+    static nint Options(int width, int height, bool pointer)
     {
         nint options = Tell(Tell(Class("SCStreamConfiguration"), "alloc"), "init");
+        Tell(options, "setWidth:", width); Tell(options, "setHeight:", height); Tell(options, "setShowsCursor:", pointer ? 1 : 0);
+        Tell(options, "setColorSpaceName:", Constant(Graphics, "kCGColorSpaceSRGB"));
+        return options;
+    }
+
+    /// <summary>Uma imagem da tela, com ou sem o ponteiro do mouse.</summary>
+    internal static nint Photo(nint filter, int width, int height, bool pointer, out string problem)
+    {
+        nint options = Options(width, height, pointer);
         try
         {
-            Tell(options, "setWidth:", width); Tell(options, "setHeight:", height); Tell(options, "setShowsCursor:", 1);
-            Tell(options, "setColorSpaceName:", Constant(Graphics, "kCGColorSpaceSRGB"));
             return Await(block => Tell(Class("SCScreenshotManager"), "captureImageWithFilter:configuration:completionHandler:", filter, options, block), out problem);
         }
         finally { objc_release(options); }
+    }
+
+    // ---- Tela sem parar ---------------------------------------------------------------------------------
+
+    /// <summary>Uma fração de segundo, como o CoreMedia a guarda.</summary>
+    [StructLayout(LayoutKind.Sequential)] struct Moment { public long Value; public int Scale; public uint Flags; public long Epoch; }
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial nint SendMoment(nint to, nint what, Moment a);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial nint Send4(nint to, nint what, nint a, nint b, nint c, nint* d);
+    [LibraryImport(Runtime, StringMarshalling = StringMarshalling.Utf8)] private static partial nint objc_allocateClassPair(nint parent, string name, nint extra);
+    [LibraryImport(Runtime)] private static partial void objc_registerClassPair(nint made);
+    [LibraryImport(Runtime, StringMarshalling = StringMarshalling.Utf8)] private static partial byte class_addMethod(nint to, nint what, nint code, string types);
+    [LibraryImport(Runtime, StringMarshalling = StringMarshalling.Utf8)] private static partial nint objc_getProtocol(string name);
+    [LibraryImport(Runtime)] private static partial byte class_addProtocol(nint to, nint protocol);
+    [LibraryImport(Runtime, StringMarshalling = StringMarshalling.Utf8)] private static partial byte class_addIvar(nint to, string name, nint size, byte align, string type);
+    [LibraryImport(Runtime, StringMarshalling = StringMarshalling.Utf8)] private static partial nint object_setInstanceVariable(nint item, string name, nint value);
+    [LibraryImport(Runtime, StringMarshalling = StringMarshalling.Utf8)] private static partial nint object_getInstanceVariable(nint item, string name, nint* value);
+    [LibraryImport(Base, StringMarshalling = StringMarshalling.Utf8)] private static partial nint dispatch_queue_create(string name, nint kind);
+    [LibraryImport(Base)] private static partial void dispatch_sync_f(nint queue, nint context, nint work);
+    [LibraryImport(Base)] private static partial void dispatch_release(nint item);
+    [LibraryImport(Media)] private static partial nint CMSampleBufferGetImageBuffer(nint sample);
+    [LibraryImport(Video)] private static partial int CVPixelBufferLockBaseAddress(nint picture, ulong how);
+    [LibraryImport(Video)] private static partial int CVPixelBufferUnlockBaseAddress(nint picture, ulong how);
+    [LibraryImport(Video)] private static partial byte* CVPixelBufferGetBaseAddress(nint picture);
+    [LibraryImport(Video)] private static partial nint CVPixelBufferGetBytesPerRow(nint picture);
+    [LibraryImport(Video)] private static partial nint CVPixelBufferGetWidth(nint picture);
+    [LibraryImport(Video)] private static partial nint CVPixelBufferGetHeight(nint picture);
+
+    /// <summary>A classe que recebe as imagens. O ScreenCaptureKit só entrega a um objeto do Objective-C, então ela é montada aqui.</summary>
+    static readonly Lazy<nint> listener = new(() =>
+    {
+        NativeLibrary.Load(Capture);
+        nint made = objc_allocateClassPair(Class("NSObject"), "AlvisHomeListener", 0);
+        class_addIvar(made, "flow", 8, 3, "^v");
+        class_addMethod(made, sel_registerName("stream:didOutputSampleBuffer:ofType:"), (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, nint, void>)&Came, "v@:@^vq");
+        class_addMethod(made, sel_registerName("stream:didStopWithError:"), (nint)(delegate* unmanaged[Cdecl]<nint, nint, nint, nint, void>)&Fell, "v@:@@");
+        foreach (var name in new[] { "SCStreamOutput", "SCStreamDelegate" }) if (objc_getProtocol(name) is not 0 and var protocol) class_addProtocol(made, protocol);
+        objc_registerClassPair(made);
+        return made;
+    });
+    internal static nint Listener(nint flow)
+    {
+        nint made = Tell(Tell(listener.Value, "alloc"), "init");
+        object_setInstanceVariable(made, "flow", flow);
+        return made;
+    }
+    static Flow? Whose(nint self) { nint flow; object_getInstanceVariable(self, "flow", &flow); return GCHandle.FromIntPtr(flow).Target as Flow; }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Came(nint self, nint what, nint stream, nint sample, nint kind)
+    {
+        // Sem mudança na tela, o macOS manda um aviso sem imagem.
+        if (kind == 0 && CMSampleBufferGetImageBuffer(sample) is not 0 and var picture) Whose(self)?.Take(picture);
+    }
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Fell(nint self, nint what, nint stream, nint error) => Whose(self)?.Stop(error == 0 ? "" : Text(Tell(error, "localizedDescription")));
+
+    /// <summary>Começa a receber a tela. Zero quando o macOS não deixa.</summary>
+    internal static nint Stream(nint filter, int width, int height, bool pointer, nint listener, out nint queue, out string problem)
+    {
+        nint options = Options(width, height, pointer), error = 0; queue = dispatch_queue_create("app.alvis.home.tela", 0);
+        SendMoment(options, sel_registerName("setMinimumFrameInterval:"), new() { Value = 1, Scale = 120, Flags = 1 });
+        Tell(options, "setPixelFormat:", 0x42475241); Tell(options, "setQueueDepth:", 5);
+        nint stream = Tell(Tell(Class("SCStream"), "alloc"), "initWithFilter:configuration:delegate:", filter, options, listener);
+        objc_release(options);
+        if (stream == 0) { problem = "O macOS não abriu a tela."; return 0; }
+        if ((byte)Send4(stream, sel_registerName("addStreamOutput:type:sampleHandlerQueue:error:"), listener, 0, queue, &error) == 0) { problem = error == 0 ? "O macOS não abriu a tela." : Text(Tell(error, "localizedDescription")); objc_release(stream); return 0; }
+        Await(block => Tell(stream, "startCaptureWithCompletionHandler:", block), out problem, alone: true);
+        if (problem == "") return stream;
+        objc_release(stream);
+        return 0;
+    }
+    internal static bool Halt(nint stream) { if (stream == 0) return true; Await(block => Tell(stream, "stopCaptureWithCompletionHandler:", block), out var problem, alone: true); return problem != Mute; }
+    /// <summary>Espera terminar o que já estava na fila.</summary>
+    internal static void Quiet(nint queue) { if (queue != 0) dispatch_sync_f(queue, 0, (nint)(delegate* unmanaged[Cdecl]<nint, void>)&Passed); }
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])] static void Passed(nint context) { }
+    internal static void Drop(nint queue) { if (queue != 0) dispatch_release(queue); }
+
+    internal static void Copy(nint picture, int[] into, int width, int height)
+    {
+        CVPixelBufferLockBaseAddress(picture, 1);
+        try
+        {
+            byte* from = CVPixelBufferGetBaseAddress(picture); nint stride = CVPixelBufferGetBytesPerRow(picture);
+            int wide = (int)Math.Min(width, CVPixelBufferGetWidth(picture)), tall = (int)Math.Min(height, CVPixelBufferGetHeight(picture));
+            if (from == null) return;
+            for (int y = 0; y < tall; y++) new ReadOnlySpan<int>(from + y * stride, wide).CopyTo(into.AsSpan(y * width));
+        }
+        finally { CVPixelBufferUnlockBaseAddress(picture, 1); }
+    }
+
+    // ---- Cursor -----------------------------------------------------------------------------------------
+
+    [LibraryImport(Graphics)] internal static partial int CGCursorIsVisible();
+    [LibraryImport(Graphics)] private static partial nint CGImageGetWidth(nint image);
+    [LibraryImport(Graphics)] private static partial nint CGImageGetHeight(nint image);
+    [LibraryImport(Runtime, EntryPoint = "objc_msgSend")] private static partial Point SendPoint(nint to, nint what);
+
+    /// <summary>O desenho do cursor de qualquer programa. Nulo quando o macOS não o mostra.</summary>
+    internal static PointerShape? Cursor()
+    {
+        nint cursor = Tell(Class("NSCursor"), "currentSystemCursor"), picture = cursor == 0 ? 0 : Tell(cursor, "image");
+        if (picture == 0) return null;
+        var size = SendPoint(picture, sel_registerName("size")); var hot = SendPoint(cursor, sel_registerName("hotSpot"));
+        nint image = Tell(picture, "CGImageForProposedRect:context:hints:", 0, 0, 0);
+        if (image == 0 || size.X < 1 || size.Y < 1) return null;
+        // Dois pontos de imagem para cada ponto da tela: nítido também em uma tela Retina.
+        double dense = Math.Min(2, Math.Min(256 / size.X, 256 / size.Y)); int w = Math.Max(1, (int)(size.X * dense)), h = Math.Max(1, (int)(size.Y * dense));
+        var data = new int[w * h];
+        fixed (int* at = data)
+        {
+            nint context = Canvas(at, w, h, 0, 0x2002);
+            CGContextSetInterpolationQuality(context, 3); CGContextDrawImage(context, new() { Width = w, Height = h }, image); CGContextRelease(context);
+        }
+        return new(w, h, (int)Math.Clamp(hot.X * dense, 0, w - 1), (int)Math.Clamp(hot.Y * dense, 0, h - 1), data, dense);
     }
 
     // ---- Imagens ----------------------------------------------------------------------------------------
@@ -220,10 +345,10 @@ static unsafe partial class Apple
 
     static readonly Lazy<nint> space = new(CGColorSpaceCreateDeviceRGB);
 
-    static nint Canvas(int* data, int width, int height)
+    static nint Canvas(int* data, int width, int height, int stride = 0, uint layout = 0x2006)
     {
         // Azul, verde, vermelho e um byte sem uso: a mesma ordem do Windows.
-        nint context = CGBitmapContextCreate(data, width, height, 8, width * 4, space.Value, 0x2006);
+        nint context = CGBitmapContextCreate(data, width, height, 8, (stride == 0 ? width : stride) * 4, space.Value, layout);
         return context != 0 ? context : throw new ExternalException("O macOS não preparou a imagem.");
     }
 
@@ -238,11 +363,11 @@ static unsafe partial class Apple
         }
     }
 
-    internal static nint Image(int[] from, int width, int height)
+    internal static nint Image(int[] from, int width, System.Drawing.Rectangle part)
     {
         fixed (int* data = from)
         {
-            nint context = Canvas(data, width, height), image = CGBitmapContextCreateImage(context);
+            nint context = Canvas(data + (long)part.Y * width + part.X, part.Width, part.Height, width), image = CGBitmapContextCreateImage(context);
             CGContextRelease(context);
             return image != 0 ? image : throw new ExternalException("O macOS não preparou a imagem.");
         }

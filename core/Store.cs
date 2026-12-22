@@ -28,6 +28,8 @@ public sealed class Settings
     public bool TrayTold { get => Flag("trayTold"); set => Write("trayTold", value); }
     /// <summary>A pessoa já viu, no Mac, o lembrete das permissões do sistema.</summary>
     public bool Reminded { get => Flag("reminded"); set => Write("reminded", value); }
+    /// <summary>Quadros por segundo ao ver outro aparelho. Zero é o automático.</summary>
+    public int Fps { get { lock (turn) return (int)data.Number("fps") is var chosen && FrameRequest.Choices.Contains(chosen) ? chosen : 0; } set => Write("fps", value); }
     public string[] Favorites { get { lock (turn) return data.Texts("favorites", 500); } }
     /// <summary>Aparelhos usados, do mais novo para o mais antigo.</summary>
     public string[] Recent { get { lock (turn) return data.Texts("recent", 50); } }

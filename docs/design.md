@@ -91,6 +91,19 @@ Pacote `app.alvis.home`, separado do Alvis. Só pede: vê a tela dos PCs e envia
 - **Segundo plano:** o app sai da casa 20 s depois de deixar a tela, a menos que haja um envio, que segue em um serviço com notificação.
 - **Conferência:** um APK de teste obedece a um roteiro do PC, com serviço falso. As classes dele não entram no APK normal.
 
+## Fluidez e cursor (1.3)
+
+Medido em um PC com tela 1920 × 1080: cada quadro levava 67 ms, um depois do outro, e quase tudo era ler (39 ms) e reduzir (19 ms) a tela.
+
+- **Ler no Windows:** Desktop Duplication. Em notebooks com duas placas de vídeo ela costuma ser recusada; aí entra o Windows Graphics Capture, só no Windows 11, onde ele dispensa a borda amarela. A cópia comum do GDI fica de reserva. A leitura caiu para cerca de 1 ms.
+- **Ler no Mac:** SCStream, que manda a tela a cada mudança. Uma foto por quadro fica de reserva.
+- **Reduzir:** média por área em paralelo, feita no próprio app. Cerca de 2 ms.
+- **Dois pedidos abertos:** enquanto um quadro viaja, o próximo é preparado. As versões até a 1.2 aceitam os pedidos assim, mas guardam um só.
+- **Tela parada:** a resposta espera a próxima mudança, então nada é enviado à toa e a mudança sai na hora.
+- **Escolha de FPS:** 0 (automático), 15, 30, 60 e 120, guardada em cada aparelho que vê. O automático usa 60 na rede local e 10 pela internet, onde o máximo é 15.
+- **Cursor por fora da imagem:** quem vê pede com um quinto byte no pedido de quadro. O lugar e o desenho do cursor vão em registros próprios (tipo 13), que as versões antigas ignoram. Para quem não pede, como o Android e a 1.2, o cursor continua desenhado na imagem.
+- **Quem se destaca:** o cursor do outro aparelho nunca fica menor que um cursor comum. O daqui vira um ponto quando só se olha e some quando se controla. Durante o movimento, o de lá acompanha a mão sem esperar a rede.
+
 ## O app para Mac
 
 Pacote `app.alvis.home`, em Avalonia, com o mesmo núcleo em C# e as mesmas telas do Windows.

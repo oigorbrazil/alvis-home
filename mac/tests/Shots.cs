@@ -106,6 +106,13 @@ static class Shots
         await Check.Until(() => viewer.Shown is not null, "imagem do outro aparelho"); await Sees(viewer, "Direto na rede"); await Task.Delay(1200);
         await Shot(viewer, "08-vendo"); await Shot(HostBar.Open!, "09-aviso");
         Check.That(b.Node.Grants.All.Single().Rights == new Rights(true, true, true), "permissões escolhidas");
+        // Cursor do outro aparelho e quadros por segundo -------------------------------------------------------
+        b.Screen.Spot = new(true, 960, 540, 100); await Check.Until(() => viewer.Ghosted.IsVisible, "o cursor de lá aparece"); await Calm(200);
+        Check.That(Math.Abs(Canvas.GetLeft(viewer.Ghosted) + viewer.Ghosted.Width / 32 - viewer.Screen.Bounds.Width / 2) < 2 && viewer.Ghosted.Width >= 32, "no meio da imagem e em tamanho visível"); Check.That(viewer.Screen.Cursor is not null, "o daqui vira um ponto");
+        await Shot(viewer, "08b-cursor");
+        Find<ComboBox>(viewer, "Quadros por segundo").SelectedIndex = 3; Check.That(a.Node.Settings.Fps == 60 && viewer.Viewing is PcViewing { Limit: 60 }, "60 fps escolhido e guardado");
+        b.Screen.Rolling = true; await Task.Delay(2600); double rate = ((PcViewing)viewer.Viewing!).Fps; Console.WriteLine($"  janela a {rate:0} quadros por segundo, tela inteira rolando");
+        Check.That(rate > 8, "ritmo na janela"); await Shot(viewer, "08c-60fps"); b.Screen.Rolling = false; b.Screen.Step++; await Task.Delay(300);
         await Control(viewer, b);
         Click(viewer, "Monitor"); await Task.Delay(500);
         await Sees(studio, "MacBook da Ana está vendo esta tela"); await Shot(studio, "10-sendo-visto");

@@ -12,9 +12,9 @@ namespace AlvisHome.Tests;
 static class Whole
 {
     static string shots = "";
-    static void Keep(Bitmap image, string name)
+    static void Keep(Pixels image, string name)
     {
-        using var data = new MemoryStream(); Images.Save(image, 85, data);
+        using var data = new MemoryStream(); Images.Save(image.Data, image.Width, new(0, 0, image.Width, image.Height), 85, data);
         File.WriteAllBytes(Path.Combine(shots, name + ".jpg"), data.ToArray());
     }
     static void Snap(string name) { using var image = new DesktopScreen().Capture(0); if (image is not null) Keep(image, name); }
