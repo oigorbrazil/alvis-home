@@ -137,6 +137,8 @@ static class Whole
         using var service = new FakeService(); await using var a = new Pc(service, "MacBook da Ana"); await using var b = new Pc(service, "ESTÚDIO", monitors: 2); b.Answer = new(true, true, true);
         a.Node.Start(); b.Node.Start(); await Check.Until(() => a.Node.State == NodeState.Online && b.Node.State == NodeState.Online && a.Node.Devices.Length == 1, "aparelhos");
         var home = new MainWindow(a.Node); home.Show(); Machine.Call(true); await Task.Delay(1200); Snap("janela-painel");
+        var search = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(home).OfType<TextBox>().First(); Press(search.PointToScreen(new(60, search.Bounds.Height / 2))); await Task.Delay(400);
+        Check.That(search.IsFocused, "a busca, dentro da barra de título, recebe o clique"); Console.WriteLine("ok    clique na barra de título");
         await home.Open(a.See("ESTÚDIO")); var viewer = home.Viewers.Single(); await Check.Until(() => viewer.Shown is not null, "imagem"); await Task.Delay(800);
         var hands = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(viewer).OfType<CheckBox>().Single(); hands.IsChecked = true; viewer.Activate(); viewer.Screen.Focus(); await Task.Delay(500);
         async Task Got(string what, Action act, params (int, int, int, int)[] want)
@@ -150,6 +152,7 @@ static class Whole
         await Got("⌘C vira Ctrl+C", () => Tap(0xA2, 'C'), (9, 0xA2, 0, 0), (9, 'C', 0, 0), (10, 'C', 0, 0), (10, 0xA2, 0, 0));
         await Got("Option+C escreve ç", () => Tap(0xA4, 'C'), (11, 'ç', 0, 0));
         await Got("acento e letra", () => { Tap(0xA4, 'E'); Tap('A'); }, (11, 'á', 0, 0));
+        await Got("acento sozinho", () => { Tap(0xA4, 'E'); Tap(0x20); }, (11, '´', 0, 0));
         await Got("seta", () => Tap(0x25), (9, 0x25, 0, 0), (10, 0x25, 0, 0));
         await Got("clique", () => Press(viewer.Screen.PointToScreen(new(viewer.Screen.Bounds.Width / 2, viewer.Screen.Bounds.Height / 2))), (2, 0, 0, 0), (3, 0, 0, 0));
         Snap("janela-vendo-outro"); Tap(0x1B); await Task.Delay(300); Check.That(hands.IsChecked != true, "Esc devolve o controle");

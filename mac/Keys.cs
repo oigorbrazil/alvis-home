@@ -9,7 +9,7 @@ namespace AlvisHome;
 sealed class RemoteKeys(Action<byte[]> send)
 {
     const byte Ctrl = 0xA2, Alt = 0xA4;
-    readonly HashSet<byte> held = []; bool option, optionSent, composing;
+    readonly HashSet<byte> held = []; bool option, optionSent;
 
     static byte Code(Key key) => key switch
     {
@@ -29,7 +29,7 @@ sealed class RemoteKeys(Action<byte[]> send)
 
     void Send(bool down, byte code) => send([(byte)(down ? 9 : 10), code]);
 
-    /// <summary>Uma tecla desceu. Falso quando ela ainda vai virar letra, como um acento.</summary>
+    /// <summary>Uma tecla desceu. Falso quando o macOS ainda vai transformá-la em texto, como um acento e a letra que vem depois.</summary>
     internal bool Down(Key key, KeyModifiers with, string? symbol)
     {
         byte code = Code(key);
@@ -39,14 +39,10 @@ sealed class RemoteKeys(Action<byte[]> send)
         bool command = (with & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
         if (!command && Writes(code))
         {
-            if (composing) return false;
-            // Um acento sozinho não escreve nada: ele espera a próxima letra.
-            if (string.IsNullOrEmpty(symbol)) { composing = true; return false; }
             bool shift = (with & KeyModifiers.Shift) != 0;
             string plain = code is >= (byte)'A' and <= (byte)'Z' ? ((char)(shift ? code : code + 32)).ToString() : code is >= (byte)'0' and <= (byte)'9' && !shift ? ((char)code).ToString() : "";
-            if (option || symbol != plain) { Write(symbol); return true; }
+            if (option || plain == "" || symbol != plain) return false;
         }
-        composing = false;
         if (code == 0) return true;
         if (option && !optionSent) { optionSent = true; Send(true, Alt); }
         Send(true, code);
@@ -64,9 +60,8 @@ sealed class RemoteKeys(Action<byte[]> send)
 
     internal void Write(string? text)
     {
-        composing = false;
         foreach (char c in text ?? "") if (c >= 32 && c != 127) send([11, (byte)c, (byte)(c >> 8)]);
     }
 
-    internal void Clear() { held.Clear(); option = optionSent = composing = false; }
+    internal void Clear() { held.Clear(); option = optionSent = false; }
 }

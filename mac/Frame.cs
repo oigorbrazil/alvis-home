@@ -47,8 +47,10 @@ class FrameWindow : Window, ITell
 
         void Fit() => zoom.LayoutTransform = Look.Scale == 1 ? null : new ScaleTransform(Look.Scale, Look.Scale);
         Look.Changed += Fit; Closed += (_, _) => Look.Changed -= Fit; Fit();
+        void Center() => Machine.Lights(TryGetPlatformHandle()?.Handle ?? 0, WindowState != WindowState.FullScreen);
+        Opened += (_, _) => Center();
         void Edge() => Lead.Margin = new(WindowState == WindowState.FullScreen ? 8 : Lights / Look.Scale, 0, 0, 0);
-        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Edge(); }; Look.Changed += Edge; Closed += (_, _) => Look.Changed -= Edge; Edge();
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) { Edge(); Center(); } }; Look.Changed += Edge; Closed += (_, _) => Look.Changed -= Edge; Edge();
         AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.Key == Key.Escape && sheets.Count > 0) { e.Handled = true; sheets[^1].TrySetResult(false); }

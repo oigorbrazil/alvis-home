@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -92,6 +93,7 @@ sealed class ViewerWindow : FrameWindow
         }, RoutingStrategies.Tunnel);
         image.AddHandler(KeyDownEvent, Press, RoutingStrategies.Tunnel);
         image.KeyUp += (_, e) => { if (Hands) { keys.Up(e.Key); e.Handled = true; } };
+        image.AddHandler(TextInputMethodClientRequestedEvent, (_, e) => e.Client = new Writer(image));
         image.TextInput += (_, e) => { if (Hands) { keys.Write(e.Text); e.Handled = true; } };
         image.LostFocus += (_, _) => Release(); Deactivated += (_, _) => Release();
         AddHandler(KeyDownEvent, (_, e) =>
@@ -281,5 +283,16 @@ sealed class ViewerWindow : FrameWindow
         if (canvas is not null) Save(canvas, true);
         if (viewing is { } open) _ = open.DisposeAsync().AsTask();
         base.OnClosed(e);
+    }
+
+    /// <summary>Diz ao macOS que aqui se escreve. Sem isso, ele não junta o acento com a letra seguinte.</summary>
+    sealed class Writer(Visual place) : TextInputMethodClient
+    {
+        public override Visual TextViewVisual => place;
+        public override bool SupportsPreedit => false;
+        public override bool SupportsSurroundingText => false;
+        public override string SurroundingText => "";
+        public override Rect CursorRectangle => default;
+        public override TextSelection Selection { get; set; }
     }
 }

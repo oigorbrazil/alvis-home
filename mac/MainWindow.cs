@@ -56,7 +56,6 @@ sealed partial class MainWindow : FrameWindow
         Place(top, "home", "Início", "dashboard"); Place(top, "transfers", "Transferências", "transfer"); Place(top, "history", "Histórico", "clock"); Place(bottom, "settings", "Configurações", "gear");
         var rail = new Border { Width = Rail, BorderThickness = new(0, 0, 1, 0), Child = new DockPanel { LastChildFill = false, Children = { top.Docked(Dock.Top), bottom.Docked(Dock.Bottom) } } }
             .Tone(Border.BackgroundProperty, "Pane").Tone(Border.BorderBrushProperty, "Edge");
-        BarLine.Margin = new(Rail - 1, 0, 0, 0);
         main.Child = Between(rail, body);
 
         Look.Changed += Room; Closed += (_, _) => Look.Changed -= Room;
@@ -91,7 +90,7 @@ sealed partial class MainWindow : FrameWindow
     {
         var state = Node.State;
         if (state == NodeState.SignedOut) { if (seen != state || Page.Content is null) ShowLogin(); }
-        else if (Page.Content != main) { Hush(); Page.Content = main; searchBox.IsVisible = add.IsVisible = true; Go("home"); }
+        else if (Page.Content != main) { Hush(); Page.Content = main; BarLine.Margin = new(Rail - 1, 0, 0, 0); searchBox.IsVisible = add.IsVisible = true; Go("home"); }
         seen = state;
         if (Page.Content == main) { update?.Invoke(); Count(); }
     }

@@ -16,6 +16,15 @@ static class Machine
     internal static void StayAwake() { if (Real) Apple.StayAwake(); }
     internal static void Call(bool insist) { if (Real) Apple.Call(insist); }
     internal static void Hide(bool others) { if (Real) Apple.Tell(Apple.Tell(Apple.Class("NSApplication"), "sharedApplication"), others ? "hideOtherApplications:" : "hide:", 0); }
+    /// <summary>Centraliza os três botões do macOS na barra de 44 px. Uma barra de ferramentas vazia faz isso, mas atrapalha a tela cheia.</summary>
+    internal static void Lights(nint window, bool on)
+    {
+        if (!Real || window == 0) return;
+        nint tools = on ? Apple.Tell(Apple.Tell(Apple.Class("NSToolbar"), "new"), "autorelease") : 0;
+        if (on) Apple.Tell(tools, "setShowsBaselineSeparator:", 0);
+        Apple.Tell(window, "setToolbar:", tools);
+        if (on) Apple.Tell(window, "setToolbarStyle:", 4);
+    }
     internal static void Float(nint window) { if (Real && window != 0) Apple.Float(window); }
 
     /// <summary>Põe o app na lista de Ajustes e abre a página certa.</summary>

@@ -14,16 +14,16 @@ static class FileTests
         var (service, a, b) = await HomeTests.Two(); using var _ = service; await using var __ = a; await using var ___ = b;
         byte[] big = Noise(23_000_000), text = Encoding.UTF8.GetBytes("olá");
         string one = a.Make("vídeo da festa.mp4", big), empty = a.Make("vazio.txt", []);
-        a.Make(@"fotos\praia\1.jpg", text); a.Make(@"fotos\2.jpg", text); Directory.CreateDirectory(Path.Combine(a.Folder, @"origem\fotos\sem nada"));
+        a.Make("fotos/praia/1.jpg", text); a.Make("fotos/2.jpg", text); Directory.CreateDirectory(Path.Combine(a.Folder, "origem/fotos/sem nada"));
         File.SetLastWriteTimeUtc(one, new(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc));
-        var sent = await Done(a.Node.Send(a.See("ESTÚDIO"), [one, empty, Path.Combine(a.Folder, @"origem\fotos")]));
+        var sent = await Done(a.Node.Send(a.See("ESTÚDIO"), [one, empty, Path.Combine(a.Folder, "origem", "fotos")]));
         Check.Same(TransferState.Done, sent.State, "envio " + sent.Error); Check.That(sent.Direct, "direto"); Check.Same(sent.Total, sent.Moved, "tudo confirmado");
         Check.That(File.ReadAllBytes(Path.Combine(b.Inbox, "vídeo da festa.mp4")).AsSpan().SequenceEqual(big), "conteúdo");
         Check.Same(new DateTime(2026, 3, 4, 5, 6, 7), File.GetLastWriteTimeUtc(Path.Combine(b.Inbox, "vídeo da festa.mp4")), "data");
-        Check.That(File.Exists(Path.Combine(b.Inbox, @"fotos\praia\1.jpg")) && Directory.Exists(Path.Combine(b.Inbox, @"fotos\sem nada")) && File.Exists(Path.Combine(b.Inbox, "vazio.txt")), "pastas");
+        Check.That(File.Exists(Path.Combine(b.Inbox, "fotos/praia/1.jpg")) && Directory.Exists(Path.Combine(b.Inbox, "fotos/sem nada")) && File.Exists(Path.Combine(b.Inbox, "vazio.txt")), "pastas");
         // O mesmo nome não apaga o que já estava lá.
         File.WriteAllText(one, "outro");
-        await Done(a.Node.Send(a.See("ESTÚDIO"), [one, Path.Combine(a.Folder, @"origem\fotos")]));
+        await Done(a.Node.Send(a.See("ESTÚDIO"), [one, Path.Combine(a.Folder, "origem", "fotos")]));
         await Check.Until(() => File.Exists(Path.Combine(b.Inbox, "vídeo da festa (2).mp4")) && Directory.Exists(Path.Combine(b.Inbox, "fotos (2)")), "cópia numerada");
         Check.Same(23_000_000L, new FileInfo(Path.Combine(b.Inbox, "vídeo da festa.mp4")).Length, "original intacto");
         Check.Same(0, Leftovers(b).Length, "sem sobras");
@@ -91,7 +91,7 @@ static class FileTests
     static async Task DoisArquivosComOMesmoNome()
     {
         var (service, a, b) = await HomeTests.Two(); using var _ = service; await using var __ = a; await using var ___ = b;
-        var sent = await Done(a.Node.Send(a.See("ESTÚDIO"), [a.Make(@"um\nota.txt", [1]), a.Make(@"dois\nota.txt", [2])]));
+        var sent = await Done(a.Node.Send(a.See("ESTÚDIO"), [a.Make("um/nota.txt", [1]), a.Make("dois/nota.txt", [2])]));
         Check.Same(TransferState.Done, sent.State, "envio " + sent.Error);
         Check.That(File.Exists(Path.Combine(b.Inbox, "nota.txt")) && File.Exists(Path.Combine(b.Inbox, "nota (2).txt")), "os dois chegaram");
     }

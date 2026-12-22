@@ -10,8 +10,12 @@ namespace AlvisHome.Tests;
 /// <summary>Um Supabase de mentira em 127.0.0.1: contas, tabela `devices` com uma pessoa por linha e Realtime.</summary>
 sealed class FakeService : IDisposable
 {
-    sealed class Line(WebSocket socket) { internal readonly WebSocket Socket = socket; internal readonly HashSet<string> Topics = []; internal readonly SemaphoreSlim Turn = new(1); }
+    sealed class Line(WebSocket socket, HttpListenerContext call) { internal readonly WebSocket Socket = socket; internal readonly HashSet<string> Topics = []; internal readonly SemaphoreSlim Turn = new(1);
+        // Fora do Windows, o Abort do WebSocket deixa a conexão aberta.
+        internal void Drop() { Socket.Abort(); if (!OperatingSystem.IsWindows()) try { call.Response.Abort(); } catch (ObjectDisposedException) { } }
+    }
 
+    // Fora do Windows, um endereço em números faz o HttpListener esperar 5 s pelo DNS.
     HttpListener door = null!;
     readonly ConcurrentDictionary<string, string> access = new(), refresh = new();
     readonly HashSet<string> used = [];
@@ -29,7 +33,7 @@ sealed class FakeService : IDisposable
     internal FakeService(int only = 0)
     {
         for (int port = only > 0 ? only : 47000 + RandomNumberGenerator.GetInt32(900); ; port++)
-            try { door = new(); door.Prefixes.Add($"http://127.0.0.1:{port}/"); door.Start(); Service = new($"http://127.0.0.1:{port}", "sb_publishable_teste_local"); break; }
+            try { door = new(); door.Prefixes.Add($"http://{(OperatingSystem.IsWindows() ? "127.0.0.1" : "*")}:{port}/"); door.Start(); Service = new($"http://127.0.0.1:{port}", "sb_publishable_teste_local"); break; }
             catch (HttpListenerException) when (port < 48900 && only == 0) { }
         _ = Task.Run(async () => { while (door.IsListening) try { var call = await door.GetContextAsync(); _ = Task.Run(() => Serve(call)); } catch (Exception e) when (e is HttpListenerException or ObjectDisposedException) { return; } });
     }
@@ -52,7 +56,7 @@ sealed class FakeService : IDisposable
         try
         {
             var path = call.Request.Url!.AbsolutePath;
-            if (path == "/realtime/v1/websocket" && call.Request.IsWebSocketRequest) { await Talk((await call.AcceptWebSocketAsync(null)).WebSocket); return; }
+            if (path == "/realtime/v1/websocket" && call.Request.IsWebSocketRequest) { await Talk((await call.AcceptWebSocketAsync(null)).WebSocket, call); return; }
             using var reader = new StreamReader(call.Request.InputStream);
             var text = await reader.ReadToEndAsync();
             var body = text == "" ? null : JsonNode.Parse(text);
@@ -112,9 +116,9 @@ sealed class FakeService : IDisposable
         return (404, new JsonObject());
     }
 
-    async Task Talk(WebSocket socket)
+    async Task Talk(WebSocket socket, HttpListenerContext call)
     {
-        var line = new Line(socket); lines[line] = 0;
+        var line = new Line(socket, call); lines[line] = 0;
         var buffer = new byte[1 << 20];
         try
         {
@@ -165,7 +169,7 @@ sealed class FakeService : IDisposable
             await Send(other, new JsonObject { ["topic"] = topic, ["event"] = "broadcast", ["ref"] = null, ["payload"] = new JsonObject { ["type"] = "broadcast", ["event"] = name, ["payload"] = payload.DeepClone() } });
     }
 
-    internal void Cut() { foreach (var line in lines.Keys) line.Socket.Abort(); }
+    internal void Cut() { foreach (var line in lines.Keys) line.Drop(); }
     public void Dispose() { Cut(); door.Close(); }
 }
 

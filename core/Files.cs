@@ -217,7 +217,8 @@ static class FileReceiver
 {
     const string Staging = ".alvis-part-";
     static readonly HashSet<string> reserved = new(["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", .. "123456789¹²³".SelectMany(c => new[] { "COM" + c, "LPT" + c })], StringComparer.OrdinalIgnoreCase);
-    static readonly char[] invalid = Path.GetInvalidFileNameChars();
+    // A mesma regra em todos os sistemas: o que chega ao Mac pode seguir dali para um PC.
+    static readonly char[] invalid = [.. "\"<>|:*?\\/", .. Enumerable.Range(0, 32).Select(c => (char)c)];
 
     /// <summary>O caminho dentro da pasta de destino, ou erro quando ele tenta sair dela ou usa um nome que o Windows trata de outro jeito.</summary>
     internal static string Clean(string path)

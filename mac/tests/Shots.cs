@@ -184,12 +184,12 @@ static class Shots
         }
         void Tap(Key key, PhysicalKey place, string? text, RawInputModifiers with = 0) { viewer.KeyPress(key, with, place, text); viewer.KeyRelease(key, with, place, text); }
         Tap(Key.A, PhysicalKey.A, "a"); await Got("letra", (9, 65, 0, 0), (10, 65, 0, 0));
-        Tap(Key.D2, PhysicalKey.Digit2, "@", RawInputModifiers.Shift); await Got("sinal", (11, '@', 0, 0));
+        Tap(Key.D2, PhysicalKey.Digit2, "@", RawInputModifiers.Shift); viewer.KeyTextInput("@"); await Got("sinal", (11, '@', 0, 0));
         viewer.KeyPress(Key.LWin, RawInputModifiers.Meta, PhysicalKey.MetaLeft, null); viewer.KeyPress(Key.C, RawInputModifiers.Meta, PhysicalKey.C, "c"); viewer.KeyRelease(Key.LWin, 0, PhysicalKey.MetaLeft, null);
         await Got("copiar", (9, 0xA2, 0, 0), (9, 'C', 0, 0), (10, 'C', 0, 0), (10, 0xA2, 0, 0));
-        viewer.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null); Tap(Key.C, PhysicalKey.C, "ç", RawInputModifiers.Alt); viewer.KeyRelease(Key.LeftAlt, 0, PhysicalKey.AltLeft, null); await Got("cedilha", (11, 'ç', 0, 0));
+        viewer.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null); Tap(Key.C, PhysicalKey.C, "ç", RawInputModifiers.Alt); viewer.KeyTextInput("ç"); viewer.KeyRelease(Key.LeftAlt, 0, PhysicalKey.AltLeft, null); await Got("cedilha", (11, 'ç', 0, 0));
         viewer.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null); Tap(Key.Tab, PhysicalKey.Tab, "\t", RawInputModifiers.Alt); viewer.KeyRelease(Key.LeftAlt, 0, PhysicalKey.AltLeft, null); await Got("Alt+Tab", (9, 0xA4, 0, 0), (9, 9, 0, 0), (10, 9, 0, 0), (10, 0xA4, 0, 0));
-        Tap(Key.OemTilde, PhysicalKey.Backquote, ""); Tap(Key.A, PhysicalKey.A, "ã"); viewer.KeyTextInput("ã"); await Got("acento", (11, 'ã', 0, 0));
+        Tap(Key.OemTilde, PhysicalKey.Backquote, "~"); Tap(Key.ImeProcessed, PhysicalKey.A, "a"); viewer.KeyTextInput("ã"); await Got("acento", (11, 'ã', 0, 0));
         var middle = viewer.Screen.TranslatePoint(new(viewer.Screen.Bounds.Width / 2, viewer.Screen.Bounds.Height / 2), viewer)!.Value;
         viewer.MouseDown(middle, MouseButton.Left); viewer.MouseUp(middle, MouseButton.Left); await Check.Until(() => other.Typed.Count >= 4, "clique");
         Check.That(other.Typed.ToArray() is [(1, >= 958 and <= 962, >= 538 and <= 542, 0), (2, 0, 0, 0), .., (3, 0, 0, 0)], "clique no meio: " + string.Join(" ", other.Typed)); await Task.Delay(60); other.Typed.Clear();
