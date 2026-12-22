@@ -2,6 +2,7 @@ name: Mac
 
 on:
   push:
+    branches: ['**']
     paths: [core/**, mac/**, app/Icons.cs, app/Marks.cs, tests/**, .github/workflows/mac.yml]
   workflow_dispatch:
 
