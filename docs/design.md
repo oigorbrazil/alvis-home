@@ -110,7 +110,7 @@ Medido em um PC com tela 1920 × 1080: cada quadro levava 67 ms, um depois do ou
 - **Senhas:** o que um gerenciador marca como segredo só sai quando a pessoa manda colar, e chega marcado.
 - **Arquivos copiados:** vão de quem vê para quem é visto, pelo envio comum, quando a pessoa manda colar. A tecla é segurada até eles chegarem. Se a pessoa mexer em outra coisa nesse tempo, nada é colado sozinho.
 - **Limites:** 32 MB direto e 4 MB pela internet. Registros próprios (tipos 14 e 15), que as versões antigas ignoram.
-- **Teclado inteiro no Windows:** um gancho de teclado em linha própria, que só existe enquanto a imagem tem o foco. Pega Win, Esc, Print Screen e, com Alt, Tab, Espaço e F4.
+- **Teclado inteiro no Windows:** um gancho de teclado em linha própria, que só existe enquanto a imagem tem o foco. Todas as teclas passam por ele, porque as que seguiam pela fila da janela chegavam depois das outras: Win+D virava Win e depois D. Ficam no PC F11, volume e Num Lock.
 - **Teclado inteiro no Mac:** um event tap, com a permissão de Acessibilidade, também só enquanto a imagem tem o foco.
 - **Som no Windows:** WASAPI em loopback. **No Mac:** ScreenCaptureKit, com a mesma permissão da tela e sem o que o próprio app toca. O microfone não é usado.
 - **Formato:** PCM de 48 kHz em estéreo na rede local; pela internet, ADPCM de 24 kHz em um canal, cerca de 12 KB por segundo. Silêncio não é enviado.

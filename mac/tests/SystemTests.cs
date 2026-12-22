@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Drawing;
+using Avalonia.Input;
 
 namespace AlvisHome.Tests;
 
@@ -99,6 +100,32 @@ static class SystemTests
         using (var bare = screen.Capture(0, 0, false)) Check.That(bare is not null && bare.Size == image.Size, "sem o cursor");
         clock.Restart(); var frame = new ScreenEncoder(true).Encode(image, new(Quality.High), 1); Check.That(frame.Whole && frame.Jpeg.Length > 5000, "quadro"); Console.WriteLine($"  quadro de {frame.Jpeg.Length / 1024} KB em {clock.ElapsedMilliseconds} ms");
         Check.That(screen.Capture(9) is not null, "monitor que não existe cai no último"); screen.Rest(); await Task.Delay(500);
+    }
+
+    /// <summary>Os atalhos do macOS, com o aviso do ⌘ chegando antes ou depois da outra tecla.</summary>
+    static Task AtalhosDoMac()
+    {
+        const ulong command = 0x100000, control = 0x40000;
+        void Case(string what, string want, Action<RemoteKeys> act)
+        {
+            var sent = new List<string>(); act(new(p => sent.Add((p[0] == 9 ? "+" : "-") + p[1].ToString("X2")))); Check.Same(want, string.Join(" ", sent), what);
+        }
+        void Hold(RemoteKeys k) => k.Down(Key.LWin, KeyModifiers.Meta, null); void Free(RemoteKeys k) => k.Up(Key.LWin);
+        foreach (bool late in new[] { false, true })
+        {
+            string on = late ? "" : "+A2 -A2 ";
+            void Do(RemoteKeys k, bool mac, params ushort[] places) { if (!late) Hold(k); foreach (var place in places) { Check.That(k.Taken(place, command, true, mac) && k.Taken(place, command, false, mac), "fica com a tecla"); } if (late) Hold(k); }
+            Case("⌘Tab em um PC", on + "+A4 +09 -09 -A4", k => { Do(k, false, 48); Free(k); });
+            Case("⌘Tab Tab em um PC", on + "+A4 +09 -09 +09 -09 -A4", k => { Do(k, false, 48, 48); Free(k); });
+            Case("⌘Espaço em um PC", on + "+5B -5B", k => { Do(k, false, 49); Free(k); });
+            Case("⌘Tab em outro Mac", "+A2 +09 -09 -A2", k => { Do(k, true, 48); Free(k); });
+            Case("⌘Q", "+A2 +51 -51 -A2", k => { Do(k, false, 12); Free(k); });
+            Case("⌘Tab e depois ⌘C, sem soltar", on + "+A4 +09 -09 -A4 +A2 +43 -43 -A2", k => { Do(k, false, 48); k.Down(Key.C, KeyModifiers.Meta, "c"); Free(k); });
+            Case("dois ⌘Tab", on + "+A4 +09 -09 -A4 " + on + "+A4 +09 -09 -A4", k => { Do(k, false, 48); Free(k); Do(k, false, 48); Free(k); });
+        }
+        Case("Control e seta", "+A3 +25 -25 -A3", k => { k.Taken(123, control, true, true); k.Down(Key.LeftCtrl, KeyModifiers.Control, null); k.Up(Key.LeftCtrl); });
+        Case("o resto fica com o Mac", "", k => Check.That(!k.Taken(48, 0, true, false) && !k.Taken(3, command | control, true, false) && !k.Taken(8, command, true, false) && !k.Taken(123, command, true, false), "não pega"));
+        return Task.CompletedTask;
     }
 
     static Task AreaDeTransferencia()

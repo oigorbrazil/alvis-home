@@ -295,7 +295,7 @@ sealed class ViewerWindow : FrameWindow
         var key = e.Key == Key.System ? e.SystemKey : e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key == Key.DeadCharProcessed ? e.DeadCharProcessedKey : e.Key;
         if (key == Key.F11) return;
         int code = KeyInterop.VirtualKeyFromKey(key);
-        if (code is < 8 or >= 255) return;
+        if (code is < 8 or >= 255 or (>= 0xAD and <= 0xAF)) return;
         if (down) held.Add(code); else held.Remove(code);
         viewing!.Input([(byte)(down ? 9 : 10), (byte)code]); e.Handled = true;
     }
@@ -310,7 +310,7 @@ sealed class ViewerWindow : FrameWindow
     // ---- Teclas do Windows --------------------------------------------------------------------------------
 
     KeyHook? hook; volatile bool grabs;
-    /// <summary>Com a tela em uso, as teclas que o Windows guardaria para si também vão para lá. Clicar fora devolve o teclado.</summary>
+    /// <summary>Com a tela em uso, todas as teclas vão para lá, até as que o Windows guardaria para si. Clicar fora devolve o teclado.</summary>
     void Guard()
     {
         grabs = !closed && IsActive && Hands && image.IsKeyboardFocused;

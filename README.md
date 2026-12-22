@@ -20,7 +20,7 @@ Na página de [versões](https://github.com/oigorbrazil/alvis-home/releases/late
 2. Instale também no outro aparelho e entre com a mesma conta. Para outro PC, o botão **+** salva uma cópia.
 3. Clique no cartão do outro aparelho. Na primeira vez, confirme lá o que este aparelho pode fazer: ver a tela, enviar arquivos, usar mouse e teclado.
 
-Ao abrir a tela, o mouse e o teclado já funcionam lá, se o outro aparelho liberou. Clique na imagem e tudo o que você digitar vai para ele, inclusive Alt+Tab, a tecla Windows e Esc. Clicar fora da imagem devolve o teclado. Neste PC ficam só Ctrl+Alt+Del, Windows+L e F11, que é a tela cheia.
+Ao abrir a tela, o mouse e o teclado já funcionam lá, se o outro aparelho liberou. Clique na imagem e tudo o que você digitar vai para ele, inclusive Alt+Tab, a tecla Windows e Esc. Clicar fora da imagem devolve o teclado. Neste PC ficam só Ctrl+Alt+Del, Windows+L, as teclas de volume, Num Lock e F11, que é a tela cheia.
 
 **Copiar e colar** funciona entre os dois enquanto a tela está aberta, com texto e imagens, nos dois sentidos. Arquivos copiados aqui são enviados e colados lá quando você manda colar. Sem abrir a tela, use **Enviar o que copiei** no menu **⋯** do cartão. Depois é só colar no outro aparelho.
 

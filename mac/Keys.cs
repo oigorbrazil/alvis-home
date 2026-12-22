@@ -9,7 +9,9 @@ namespace AlvisHome;
 sealed class RemoteKeys(Action<byte[]> send)
 {
     const byte Ctrl = 0xA2, Alt = 0xA4;
-    readonly HashSet<byte> held = []; bool option, optionSent, switching;
+    readonly HashSet<byte> held = []; bool option, optionSent;
+    // Em um PC, o ⌘ deste momento virou Alt (⌘Tab) ou Win (⌘Espaço), e não vai como Ctrl.
+    bool turned, switching;
 
     static byte Code(Key key) => key switch
     {
@@ -35,6 +37,7 @@ sealed class RemoteKeys(Action<byte[]> send)
         byte code = Code(key);
         // Option escreve ç e outros sinais no Mac. Alt só vai ao outro lado junto de uma tecla que não escreve.
         if (code == Alt) { option = true; return true; }
+        if (code == Ctrl && turned) return true;
         if (Modifier(code)) { if (held.Add(code)) Send(true, code); return true; }
         bool command = (with & (KeyModifiers.Meta | KeyModifiers.Control)) != 0;
         if (!command && Writes(code))
@@ -44,6 +47,7 @@ sealed class RemoteKeys(Action<byte[]> send)
             if (option || plain == "" || symbol != plain) return false;
         }
         if (code == 0) return true;
+        if ((with & KeyModifiers.Meta) != 0) Turn(false);
         if (option && !optionSent) { optionSent = true; Send(true, Alt); }
         Send(true, code);
         // Com Command apertado, o macOS não avisa quando a outra tecla sobe.
@@ -55,7 +59,7 @@ sealed class RemoteKeys(Action<byte[]> send)
     {
         byte code = Code(key);
         if (code == Alt) { if (optionSent) Send(false, Alt); option = optionSent = false; return; }
-        if (switching && code == Ctrl) { switching = false; Send(false, Alt); }
+        if (code == Ctrl) { turned = false; if (switching) { switching = false; Send(false, Alt); } }
         if (code != 0 && held.Remove(code)) Send(false, code);
     }
 
@@ -64,7 +68,16 @@ sealed class RemoteKeys(Action<byte[]> send)
         foreach (char c in text ?? "") if (c >= 32 && c != 127) send([11, (byte)c, (byte)(c >> 8)]);
     }
 
-    internal void Clear() { held.Clear(); option = optionSent = switching = false; }
+    internal void Clear() { held.Clear(); option = optionSent = turned = switching = false; }
+
+    void Turn(bool on)
+    {
+        if (turned == on) return;
+        turned = on;
+        if (on) { if (held.Remove(Ctrl)) Send(false, Ctrl); return; }
+        if (switching) { switching = false; Send(false, Alt); }
+        if (held.Add(Ctrl)) Send(true, Ctrl);
+    }
 
     /// <summary>
     /// Uma tecla que o macOS usaria aqui: ⌘ com Tab, Espaço, `, Q, H ou M, e Control com uma seta. Em um PC, ⌘Tab vira Alt+Tab
@@ -79,8 +92,14 @@ sealed class RemoteKeys(Action<byte[]> send)
         if (!down) return true;
         if (!mac && code is (0x09 or 0x20))
         {
-            if (held.Remove(Ctrl)) Send(false, Ctrl);
+            Turn(true);
             if (code == 0x20) code = 0x5B; else if (!switching) { switching = true; Send(true, Alt); }
+        }
+        else
+        {
+            // O aviso de que ⌘ desceu pode vir depois desta tecla: ele segue pela fila da janela, e ela não.
+            Turn(false);
+            byte first = command ? Ctrl : (byte)0xA3; if (held.Add(first)) Send(true, first);
         }
         Send(true, code); Send(false, code);
         return true;

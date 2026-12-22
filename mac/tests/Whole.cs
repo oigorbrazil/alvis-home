@@ -157,8 +157,8 @@ static class Whole
         await Got("clique", () => Press(viewer.Screen.PointToScreen(new(viewer.Screen.Bounds.Width / 2, viewer.Screen.Bounds.Height / 2))), (2, 0, 0, 0), (3, 0, 0, 0));
         await Got("Esc vai para lá", () => Tap(0x1B), (9, 0x1B, 0, 0), (10, 0x1B, 0, 0));
         // O que o macOS guardaria para si: trocar de programa, o Spotlight, esconder e sair.
-        await Got("⌘Tab vira Alt+Tab", () => Tap(0xA2, 0x09), (9, 0xA2, 0, 0), (10, 0xA2, 0, 0), (9, 0xA4, 0, 0), (9, 9, 0, 0), (10, 9, 0, 0), (10, 0xA4, 0, 0));
-        await Got("⌘Espaço abre o Iniciar", () => Tap(0xA2, 0x20), (9, 0xA2, 0, 0), (10, 0xA2, 0, 0), (9, 0x5B, 0, 0), (10, 0x5B, 0, 0));
+        await Got("⌘Tab troca de programa lá", () => Tap(0xA2, 0x09), (9, 0xA2, 0, 0), (9, 9, 0, 0), (10, 9, 0, 0), (10, 0xA2, 0, 0));
+        await Got("⌘Espaço abre o Spotlight de lá", () => Tap(0xA2, 0x20), (9, 0xA2, 0, 0), (9, 0x20, 0, 0), (10, 0x20, 0, 0), (10, 0xA2, 0, 0));
         await Got("⌘Q não fecha o app daqui", () => Tap(0xA2, 'Q'), (9, 0xA2, 0, 0), (9, 'Q', 0, 0), (10, 'Q', 0, 0), (10, 0xA2, 0, 0));
         Check.That(viewer.IsActive, "a janela continua na frente"); Snap("janela-vendo-outro");
 

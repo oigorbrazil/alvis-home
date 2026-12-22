@@ -80,6 +80,7 @@ static class Real
         }
         await Got("letra", [65], (9, 65), (10, 65)); await Got("Esc", [0x1B], (9, 0x1B), (10, 0x1B));
         await Got("Win", [0x5B], (9, 0x5B), (10, 0x5B)); await Got("Win+D", [0x5B, 'D'], (9, 0x5B), (9, 'D'), (10, 'D'), (10, 0x5B));
+        await Got("Shift e letra", [0xA0, 65], (9, 0xA0), (9, 65), (10, 65), (10, 0xA0)); await Got("Ctrl+V", [0xA2, 'V'], (9, 0xA2), (9, 'V'), (10, 'V'), (10, 0xA2));
         await Got("Alt+Tab", [0xA4, 0x09], (9, 0xA4), (9, 9), (10, 9), (10, 0xA4)); await Got("Alt+F4", [0xA4, 0x73], (9, 0xA4), (9, 0x73), (10, 0x73), (10, 0xA4));
         await Got("Ctrl+Esc", [0xA2, 0x1B], (9, 0xA2), (9, 0x1B), (10, 0x1B), (10, 0xA2)); await Got("Ctrl+Shift+Esc", [0xA2, 0xA0, 0x1B], (9, 0xA2), (9, 0xA0), (9, 0x1B), (10, 0x1B), (10, 0xA0), (10, 0xA2));
         Snap("teclas"); var note = new Window { Width = 300, Height = 200, Title = "outra", Content = new TextBox() }; note.Show(); note.Activate(); ((TextBox)note.Content).Focus(); await Task.Delay(500);
