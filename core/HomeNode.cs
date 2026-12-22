@@ -19,7 +19,10 @@ public sealed class NodeOptions
     public required string AccountHome { get; init; }
     public Service Service { get; init; } = Service.Official();
     public IScreenSource Screen { get; init; } = new DesktopScreen();
-    public Action<int, int, int, int> Emit { get; init; } = RemoteInput.Windows;
+    public Action<int, int, int, int> Emit { get; init; } = RemoteInput.Deliver;
+    /// <summary>No Mac, a pessoa precisa liberar nos Ajustes do sistema a leitura da tela e o uso do mouse.</summary>
+    public Func<bool> MayShow { get; init; } = () => DesktopScreen.MayShow;
+    public Func<bool> MayControl { get; init; } = () => DesktopScreen.MayControl;
     /// <summary>Só para testes no mesmo PC: usa 127.0.0.1 e não abre portas na rede.</summary>
     public bool Loopback { get; init; }
     public Func<string, string[]> Marks { get; init; } = Network.Marks;
@@ -51,6 +54,7 @@ public sealed class HomeNode : IAsyncDisposable
     Task round = Task.CompletedTask;
     readonly CancellationTokenSource closing = new();
     volatile bool locked;
+    readonly Lazy<bool> swept;
 
     /// <summary>O que existe enquanto a pessoa está na conta.</summary>
     sealed record Running(Person Person, string Id, Identity Me, Realtime Line, Signals Signals);
@@ -62,8 +66,10 @@ public sealed class HomeNode : IAsyncDisposable
         Settings = new(options.Home);
         Account = new(new Vault(options.AccountHome), options.Service);
         (list, Grants, History) = (new(Account), new(vault), new(vault));
-        Grants.Changed += () => { foreach (var one in showing.Keys) one.Set(Grants.For(one.Viewer)); Changed?.Invoke(); };
-        FileReceiver.Sweep(Settings.Folder);
+        Grants.Changed += () => { Review(); Changed?.Invoke(); };
+        swept = new(() => { FileReceiver.Sweep(Settings.Folder); return true; });
+        // O Mac pergunta à pessoa quando um programa abre a pasta Transferências; lá, isso espera o primeiro arquivo.
+        if (OperatingSystem.IsWindows()) _ = swept.Value;
     }
 
     public Account Account { get; }
@@ -84,9 +90,16 @@ public sealed class HomeNode : IAsyncDisposable
     public Func<Showing, Task> Warn { get; set; } = _ => Task.CompletedTask;
     public event Action? Changed;
     public event Action<Transfer>? Started;
+    /// <summary>Um aparelho com acesso quis ver a tela, e o sistema ainda não deixa este programa ler a tela.</summary>
+    public event Action<Device>? Blocked;
 
-    /// <summary>Com o Windows bloqueado, ninguém vê a tela.</summary>
-    public bool Locked { get => locked; set { locked = value; if (value) StopShowing("O Windows foi bloqueado no outro PC."); } }
+    /// <summary>O que o aparelho pode fazer de verdade agora: sem a permissão do sistema, o mouse não funciona.</summary>
+    Rights Real(Rights rights) => rights.Control && !options.MayControl() ? rights with { Control = false } : rights;
+    /// <summary>Confere de novo o que cada aparelho pode, depois de uma mudança aqui ou nos ajustes do sistema.</summary>
+    public void Review() { foreach (var one in showing.Keys) one.Set(Grants.For(one.Viewer) is { } rights ? Real(rights) : null); }
+
+    /// <summary>Com o sistema bloqueado, ninguém vê a tela.</summary>
+    public bool Locked { get => locked; set { locked = value; if (value) StopShowing(Here.Locked); } }
 
     public void StopShowing(string? why = null) { foreach (var one in showing.Keys) one.Stop(why); }
 
@@ -337,7 +350,7 @@ public sealed class HomeNode : IAsyncDisposable
                 catch (OperationCanceledException) when (!stop.IsCancellationRequested)
                 {
                     if (Environment.TickCount64 < limit) continue;
-                    throw new IOException(waiting ? $"Ninguém respondeu em {name}." : $"{name} não respondeu. Veja se o Alvis Home está aberto lá e se a hora dos dois PCs está certa.");
+                    throw new IOException(waiting ? $"Ninguém respondeu em {name}." : $"{name} não respondeu. Veja se o Alvis Home está aberto lá e se a hora dos dois aparelhos está certa.");
                 }
                 switch (answer.Text("type"))
                 {
@@ -472,7 +485,7 @@ public sealed class HomeNode : IAsyncDisposable
         try
         {
             if (now is not { } on || want is not ("screen" or "files")) return;
-            if (want == "screen" && Locked) { await Deny($"O Windows está bloqueado em {here}."); return; }
+            if (want == "screen" && Locked) { await Deny($"{Here.Asleep} em {here}."); return; }
             var device = guest with { Name = Bare(guest.Name) };
             var rights = Grants.For(guest);
             if (rights is null || !(want == "screen" ? rights.Screen : rights.Files))
@@ -490,18 +503,24 @@ public sealed class HomeNode : IAsyncDisposable
                     stop.Token.ThrowIfCancellationRequested();
                     if (given is not { Any: true }) { if (!late) refused[guest.Id] = Environment.TickCount64; await Deny(late ? $"Ninguém respondeu em {here}." : $"{here} não liberou o acesso."); return; }
                     Grants.Allow(device, given);
-                    History.Add("grant", device.Name, "Acesso liberado neste PC");
+                    History.Add("grant", device.Name, $"Acesso liberado neste {Here.Pc}");
                     if (!(want == "screen" ? given.Screen : given.Files)) { await Deny(want == "screen" ? $"{here} não liberou a tela." : $"{here} não liberou o envio de arquivos."); return; }
                     rights = given;
                 }
                 finally { asking.Release(); }
+            }
+            if (want == "screen" && !options.MayShow())
+            {
+                await Deny($"Falta liberar a gravação de tela em {here}. O Alvis Home aberto lá mostra como.");
+                Blocked?.Invoke(device);
+                return;
             }
             using var meeting = new Meeting(session, false, on.Me, guest, options.Loopback);
             meeting.Know(hello.Text("key"));
             await Tell(guest, new()
             {
                 ["type"] = "welcome", ["session"] = session, ["key"] = meeting.Public, ["at"] = Json.List(meeting.Addresses),
-                ["rights"] = new JsonObject { ["screen"] = rights.Screen, ["files"] = rights.Files, ["control"] = rights.Control },
+                ["rights"] = new JsonObject { ["screen"] = rights.Screen, ["files"] = rights.Files, ["control"] = Real(rights).Control },
             });
             ILink? link = null;
             using (var either = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, decided.Token))
@@ -520,19 +539,19 @@ public sealed class HomeNode : IAsyncDisposable
                 {
                     var transfer = Add(new(device.Id, device.Name, false, "Arquivos") { Direct = link.Direct });
                     using var tied = stop.Token.Register(transfer.Cancel);
-                    await Carry(transfer, () => FileReceiver.Receive(link, Settings.Folder, transfer));
+                    await Carry(transfer, () => { _ = swept.Value; return FileReceiver.Receive(link, Settings.Folder, transfer); });
                 }
                 return;
             }
-            var show = new Showing(device, link, rights, options.Screen, options.Emit);
+            var show = new Showing(device, link, Real(rights), options.Screen, options.Emit);
             try
             {
                 // O aviso vem antes de qualquer leitura da tela.
                 try { await Warn(show).WaitAsync(TimeSpan.FromSeconds(10)); }
                 catch (Exception e) when (e is not OutOfMemoryException) { await link.Bye($"{here} não conseguiu mostrar o aviso de transmissão."); await link.DisposeAsync(); return; }
                 showing[show] = 0;
-                if (Locked) show.Stop("O Windows foi bloqueado no outro PC.");
-                show.Set(Grants.For(guest));
+                if (Locked) show.Stop(Here.Locked);
+                show.Set(Grants.For(guest) is { } current ? Real(current) : null);
                 Changed?.Invoke();
                 await show.Run();
             }

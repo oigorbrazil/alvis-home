@@ -1,0 +1,65 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="AlvisHome.App" Name="Alvis Home">
+  <Application.Resources>
+    <!-- Os mesmos controles do Alvis no Windows (app/Styles.xaml). -->
+    <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource ButtonSurface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="12,7"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Name="Ring" Margin="-2" CornerRadius="10" BorderThickness="2" BorderBrush="Transparent"/>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"/>
+            <Border Name="Veil" Background="{DynamicResource Ink}" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
+            <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover /template/ Border#Veil"><Setter Property="Opacity" Value="0.055"/></Style>
+      <Style Selector="^:pressed /template/ Border#Veil"><Setter Property="Opacity" Value="0.11"/></Style>
+      <Style Selector="^:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
+      <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.45"/></Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Grid ColumnDefinitions="*,Auto">
+              <ContentPresenter Name="Words" Content="{TemplateBinding Content}" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="{TemplateBinding Content, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+              <Border Name="Ring" Grid.Column="1" CornerRadius="13" BorderThickness="2" BorderBrush="Transparent" Padding="1" VerticalAlignment="Center">
+                <Border Name="Track" Width="36" Height="20" CornerRadius="10" Padding="2" Background="{DynamicResource SwitchOff}">
+                  <Ellipse Name="Thumb" Width="16" Height="16" HorizontalAlignment="Left" Fill="{DynamicResource SwitchThumb}"/>
+                </Border>
+              </Border>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:checked /template/ Border#Track"><Setter Property="Background" Value="{DynamicResource SwitchOn}"/></Style>
+      <Style Selector="^:checked /template/ Ellipse#Thumb"><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Fill" Value="{DynamicResource SwitchThumbOn}"/></Style>
+      <Style Selector="^:focus-visible /template/ Border#Ring"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Style>
+      <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.5"/></Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ProgressBar}" TargetType="ProgressBar">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel>
+            <Border Background="{DynamicResource Selection}" CornerRadius="2.5"/>
+            <Border Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2.5" HorizontalAlignment="Left"/>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+  </Application.Resources>
+</Application>

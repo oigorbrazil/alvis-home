@@ -2,7 +2,6 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -304,15 +303,11 @@ static partial class Network
             var found = new List<string>();
             foreach (var gateway in Up().SelectMany(i => i.GatewayAddresses).Select(g => g.Address).Where(a => a.AddressFamily == AddressFamily.InterNetwork && !a.Equals(IPAddress.Any)).Distinct().Take(4))
             {
-                var mac = new byte[8]; int length = mac.Length;
-                if (SendARP(BitConverter.ToUInt32(gateway.GetAddressBytes()), 0, mac, ref length) != 0 || length < 6 || mac.All(b => b == 0)) continue;
-                found.Add(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"alvis-home-rede|{owner}|{Convert.ToHexString(mac, 0, length)}")))[..32]);
+                if (Hardware(gateway) is not { } mac || mac.All(b => b == 0)) continue;
+                found.Add(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"alvis-home-rede|{owner}|{Convert.ToHexString(mac)}")))[..32]);
             }
             return [.. found];
         }
         catch (NetworkInformationException) { return []; }
     }
-
-    [LibraryImport("iphlpapi")]
-    private static partial int SendARP(uint destination, uint source, [Out] byte[] mac, ref int length);
 }

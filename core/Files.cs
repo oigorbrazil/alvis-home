@@ -97,14 +97,21 @@ static class FileSender
     /// <summary>Tudo o que vai ser enviado, com o caminho que cada arquivo terá no outro PC. Atalhos de pasta não são seguidos.</summary>
     internal static (Item[] Files, string[] Folders) Gather(IEnumerable<string> paths)
     {
-        var files = new List<Item>(); var folders = new List<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new List<Item>(); var folders = new List<string>(); HashSet<string> names = new(StringComparer.OrdinalIgnoreCase), inside = new(StringComparer.OrdinalIgnoreCase);
         void Add(FileSystemInfo info, string path)
         {
             if (info.LinkTarget is not null) return;
             if (files.Count + folders.Count >= Most) throw new IOException($"São mais de {Most:N0} arquivos. Compacte a pasta antes de enviar.");
             if (info is FileInfo file) { files.Add(new(file.FullName, path, file.Length, file.LastWriteTimeUtc)); return; }
             folders.Add(path);
-            foreach (var child in ((DirectoryInfo)info).EnumerateFileSystemInfos()) Add(child, path + "/" + child.Name);
+            foreach (var child in ((DirectoryInfo)info).EnumerateFileSystemInfos())
+            {
+                if (Here.Litter(child.Name)) continue;
+                // O outro lado não separa maiúsculas de minúsculas, e o Mac pode separar.
+                string name = Here.Portable(child.Name), place = path + "/" + name;
+                for (int n = 2; !inside.Add(place); n++) place = $"{path}/{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}";
+                Add(child, place);
+            }
         }
         foreach (var path in paths)
         {
@@ -112,10 +119,10 @@ static class FileSender
             if (!info.Exists) throw new IOException($"“{info.Name}” não foi encontrado.");
             if (info is DirectoryInfo { Parent: null }) throw new IOException("Escolha uma pasta, não o disco inteiro.");
             // Dois itens com o mesmo nome, vindos de pastas diferentes.
-            string name = info.Name, bare = Path.GetFileNameWithoutExtension(name), tail = info is FileInfo ? Path.GetExtension(name) : "";
-            for (int n = 2; !names.Add(name); n++) name = info is FileInfo ? $"{bare} ({n}){tail}" : $"{info.Name} ({n})";
+            string name = Here.Portable(info.Name), full = name, bare = Path.GetFileNameWithoutExtension(name), tail = info is FileInfo ? Path.GetExtension(name) : "";
+            for (int n = 2; !names.Add(name); n++) name = info is FileInfo ? $"{bare} ({n}){tail}" : $"{full} ({n})";
             try { Add(info, name); }
-            catch (UnauthorizedAccessException) { throw new IOException($"O Windows não deixou ler “{info.Name}”."); }
+            catch (UnauthorizedAccessException) { throw new IOException($"{Here.System} não deixou ler “{info.Name}”."); }
         }
         if (files.Count + folders.Count == 0) throw new IOException("Não há nada para enviar. Atalhos de pasta não são enviados.");
         return ([.. files], [.. folders]);
@@ -188,7 +195,7 @@ static class FileSender
                         left -= read;
                     }
                 }
-                catch (UnauthorizedAccessException) { throw new IOException($"O Windows não deixou ler “{Path.GetFileName(file.Local)}”."); }
+                catch (UnauthorizedAccessException) { throw new IOException($"{Here.System} não deixou ler “{Path.GetFileName(file.Local)}”."); }
                 await link.Send(Say.Close, hash.GetHashAndReset());
             }
             await Wait(saved.Task, 120);
@@ -220,7 +227,7 @@ static class FileReceiver
         foreach (var part in parts)
             if (part is "" or "." or ".." || part.Length > 240 || part.IndexOfAny(invalid) >= 0 || part[^1] is '.' or ' ' || part[0] == ' '
                 || reserved.Contains(part.Split('.')[0].TrimEnd()) || part.StartsWith(Staging, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Um dos arquivos tem um nome que este PC não aceita.");
+                throw new IOException($"Um dos arquivos tem um nome que este {Here.Pc} não aceita.");
         return Path.Combine(parts);
     }
 
@@ -269,12 +276,12 @@ static class FileReceiver
             var folders = (about["folders"] as JsonArray ?? []).Select(f => Clean((string?)f ?? "")).ToArray();
             if (files.Length + folders.Length is 0 or > FileSender.Most || files.Any(f => f.Size < 0) || files.Select(f => f.Path).Concat(folders).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Length + folders.Length)
                 throw new IOException("A lista de arquivos não é válida.");
-            var tops = files.Select(f => f.Path).Concat(folders).Select(p => p.Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var tops = files.Select(f => f.Path).Concat(folders).Select(p => p.Split(Path.DirectorySeparatorChar)[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             transfer.Many = tops.Length > 1;
             transfer.Title = tops.Length == 1 ? tops[0] : $"{tops.Length} itens";
             (transfer.Count, transfer.Total) = (files.Length, files.Aggregate(0L, (all, f) => checked(all + f.Size)));
             System.IO.Directory.CreateDirectory(folder);
-            try { if (new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace < transfer.Total + (64 << 20)) throw new IOException("Não há espaço suficiente neste disco."); }
+            try { if (new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(folder)! : folder).AvailableFreeSpace < transfer.Total + (64 << 20)) throw new IOException("Não há espaço suficiente neste disco."); }
             catch (ArgumentException) { } // Uma pasta de rede não informa o espaço.
             staging = Path.Combine(folder, Staging + Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(staging).Attributes |= FileAttributes.Hidden;
@@ -325,7 +332,7 @@ static class FileReceiver
             await link.Send(Say.Saved);
         }
         catch (OperationCanceledException) { await link.Bye("O outro PC cancelou o recebimento."); throw; }
-        catch (UnauthorizedAccessException) { const string why = "O Windows não deixou gravar na pasta de destino."; await link.Bye(why); throw new IOException(why); }
+        catch (UnauthorizedAccessException) { const string why = Here.System + " não deixou gravar na pasta de destino."; await link.Bye(why); throw new IOException(why); }
         catch (Exception e) when (e is IOException or OverflowException) { await link.Bye(e is IOException ? e.Message : "A lista de arquivos não é válida."); throw; }
         finally { if (transfer.Saved.Length == 0) await link.Drain(); if (staging != "") try { System.IO.Directory.Delete(staging, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }

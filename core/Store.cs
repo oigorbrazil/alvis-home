@@ -20,12 +20,14 @@ public sealed class Settings
 
     public string Theme { get => Read("theme") is "light" or "dark" or "system" ? Read("theme") : ""; set => Write("theme", value); }
     public double Scale { get { lock (turn) return data.Number("scale") is >= .8 and <= 1.5 and var s ? s : 1; } set => Write("scale", value); }
-    public string Name { get => Read("name").Trim() is { Length: > 0 } name ? name : Environment.MachineName; set => Write("name", value.Trim()); }
-    public string Folder { get => Path.IsPathFullyQualified(Read("folder")) ? Read("folder") : Path.Combine(Downloads(), "Alvis Home"); set => Write("folder", value); }
+    public string Name { get => Read("name").Trim() is { Length: > 0 } name ? name : Here.Name; set => Write("name", value.Trim()); }
+    public string Folder { get => Path.IsPathFullyQualified(Read("folder")) ? Read("folder") : Path.Combine(Here.Downloads, "Alvis Home"); set => Write("folder", value); }
     public bool List { get => Flag("list"); set => Write("list", value); }
     /// <summary>Continuar recebendo com a janela fechada.</summary>
     public bool Tray { get { lock (turn) return data["tray"] is null || data.Flag("tray"); } set => Write("tray", value); }
     public bool TrayTold { get => Flag("trayTold"); set => Write("trayTold", value); }
+    /// <summary>A pessoa já viu, no Mac, o lembrete das permissões do sistema.</summary>
+    public bool Reminded { get => Flag("reminded"); set => Write("reminded", value); }
     public string[] Favorites { get { lock (turn) return data.Texts("favorites", 500); } }
     /// <summary>Aparelhos usados, do mais novo para o mais antigo.</summary>
     public string[] Recent { get { lock (turn) return data.Texts("recent", 50); } }
@@ -47,20 +49,11 @@ public sealed class Settings
         }
         Changed?.Invoke();
     }
-
-    static string Downloads()
-    {
-        // A pasta Downloads pode ter sido movida pela pessoa.
-        try { return SHGetKnownFolderPath(new("374DE290-123F-4565-9164-39C4925E467B"), 0, 0); }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); }
-    }
-    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, PreserveSig = false)]
-    static extern string SHGetKnownFolderPath([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPStruct)] Guid folder, uint flags, nint token);
 }
 
 public sealed record Entry(DateTimeOffset When, string Kind, string Device, string Text, bool Good);
 
-/// <summary>O que aconteceu neste PC: quem viu, o que foi enviado. Fica só aqui, protegido pelo Windows.</summary>
+/// <summary>O que aconteceu neste PC: quem viu, o que foi enviado. Fica só aqui, no cofre desta pessoa.</summary>
 public sealed class History(Vault vault)
 {
     const string File = "historico"; const int Most = 300;

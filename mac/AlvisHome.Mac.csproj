@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>AlvisHome</AssemblyName>
+    <RootNamespace>AlvisHome</RootNamespace>
+    <Version>1.1.0</Version>
+    <Product>Alvis Home</Product>
+    <Description>Alvis Home</Description>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Os desenhos são os mesmos do Windows. -->
+    <Compile Include="../app/Icons.cs" Link="Icons.cs" />
+    <Compile Include="../app/Marks.cs" Link="Marks.cs" />
+    <AvaloniaResource Include="../app/Fonts/*.ttf" Link="Assets/Fonts/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../app/Alvis.png" Link="Assets/Alvis.png" />
+    <ProjectReference Include="../core/AlvisHome.Core.csproj" />
+    <InternalsVisibleTo Include="AlvisHome.Tests" />
+  </ItemGroup>
+</Project>

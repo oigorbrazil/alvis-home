@@ -1,0 +1,65 @@
+name: Mac
+
+on:
+  push:
+    paths: [core/**, mac/**, app/Icons.cs, app/Marks.cs, tests/**, .github/workflows/mac.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, system: macos-15 }
+          - { arch: x64, system: macos-15-intel }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      ALVIS_HOME_IMAGENS: ${{ github.workspace }}/imagens
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Montar
+        run: bash mac/build.sh ${{ matrix.arch }}
+      - name: Montar os testes
+        run: dotnet build mac/tests -c Release -v q -o testes
+      - name: Núcleo
+        run: ./testes/AlvisHome.Tests
+      - name: Telas
+        if: always()
+        run: ./testes/AlvisHome.Tests --telas imagens/telas
+      - name: Janelas, mouse e teclado
+        if: always()
+        run: ./testes/AlvisHome.Tests --janelas imagens
+      - name: App pronto
+        if: always()
+        run: ./testes/AlvisHome.Tests --programa "mac/dist/${{ matrix.arch }}/Alvis Home.app/Contents/MacOS/AlvisHome"
+      - name: Instalar pelo ZIP e abrir como uma pessoa abre
+        if: always()
+        run: |
+          ditto -x -k mac/dist/AlvisHome-Mac-*.zip /Applications
+          codesign --verify --deep --strict "/Applications/Alvis Home.app"
+          open "/Applications/Alvis Home.app"
+          sleep 8
+          screencapture -x imagens/aberto.png
+          pgrep -x AlvisHome
+          pkill -x AlvisHome
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i alvis && exit 1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: imagens-${{ matrix.arch }}
+          path: imagens
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.arch }}
+          path: mac/dist/*.zip
+          retention-days: 7

@@ -18,7 +18,8 @@ static class AccountTests
         vault.Save("teste", new JsonObject { ["segredo"] = "maçã" });
         Check.Same("maçã", vault.Read("teste").Text("segredo"), "valor");
         var raw = File.ReadAllText(Path.Combine(vault.Home, "teste.key"));
-        Check.That(!raw.Contains("segredo"), "arquivo cifrado");
+        // No Mac, o arquivo é protegido pela permissão, como o do Alvis.
+        if (Here.Pc == "PC") Check.That(!raw.Contains("segredo"), "arquivo cifrado");
         Check.Same(1, Directory.GetFiles(vault.Home).Length, "sem sobras");
         vault.Remove("teste");
         Check.That(vault.Read("teste") is null, "apagado");

@@ -7,7 +7,9 @@ using System.Text.RegularExpressions;
 
 namespace AlvisHome;
 
-/// <summary>Arquivos que o Windows protege para esta pessoa. O formato é o mesmo de `Keys`, do Alvis.</summary>
+/// <summary>
+/// Arquivos só desta pessoa. O Windows os cifra; no Mac, ninguém além dela pode abri-los. O formato é o mesmo de `Keys`, do Alvis.
+/// </summary>
 public sealed partial class Vault(string home)
 {
     public string Home => home;
@@ -21,7 +23,7 @@ public sealed partial class Vault(string home)
 
     public byte[]? ReadBytes(string name)
     {
-        try { return ProtectedData.Unprotect(File.ReadAllBytes(PathOf(name)), null, DataProtectionScope.CurrentUser); }
+        try { return Unlock(File.ReadAllBytes(PathOf(name))); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException) { return null; }
     }
 
@@ -37,11 +39,11 @@ public sealed partial class Vault(string home)
 
     public void SaveBytes(string name, byte[] value)
     {
-        Directory.CreateDirectory(home);
+        Make(home);
         string path = PathOf(name), fresh = $"{path}.{Guid.NewGuid():N}"[..^24];
         try
         {
-            File.WriteAllBytes(fresh, ProtectedData.Protect(value, null, DataProtectionScope.CurrentUser));
+            Write(fresh, Lock(value));
             for (int attempt = 0; ; attempt++)
             {
                 try { File.Move(fresh, path, true); break; }
@@ -59,7 +61,7 @@ public sealed partial class Vault(string home)
     /// </summary>
     public IDisposable Take()
     {
-        Directory.CreateDirectory(home);
+        Make(home);
         return new Turn(Path.Combine(home, "turn.sqlite3"));
     }
 
@@ -83,14 +85,14 @@ public sealed partial class Vault(string home)
 
         void Close() { if (db != 0) _ = sqlite3_close_v2(db); db = 0; }
 
-        // O Windows já traz o SQLite.
-        [LibraryImport("winsqlite3", StringMarshalling = StringMarshalling.Utf8)]
+        // O sistema já traz o SQLite.
+        [LibraryImport(Sqlite, StringMarshalling = StringMarshalling.Utf8)]
         private static partial int sqlite3_open_v2(string path, out IntPtr db, int flags, string? vfs);
-        [LibraryImport("winsqlite3")]
+        [LibraryImport(Sqlite)]
         private static partial int sqlite3_busy_timeout(IntPtr db, int milliseconds);
-        [LibraryImport("winsqlite3", StringMarshalling = StringMarshalling.Utf8)]
+        [LibraryImport(Sqlite, StringMarshalling = StringMarshalling.Utf8)]
         private static partial int sqlite3_exec(IntPtr db, string sql, IntPtr callback, IntPtr argument, IntPtr error);
-        [LibraryImport("winsqlite3")]
+        [LibraryImport(Sqlite)]
         private static partial int sqlite3_close_v2(IntPtr db);
     }
 }

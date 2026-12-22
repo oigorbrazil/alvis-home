@@ -20,7 +20,7 @@ static class ScreenTests
         view.Refresh();
         await Check.Until(() => whole is not null && quiet > 2, "imagem inteira e depois parada");
         Check.That(whole!.Value.Width is 1600 && whole.Value.Height == 900, "tamanho");
-        using (var image = Image.FromStream(new MemoryStream(whole.Value.Jpeg.ToArray()))) Check.Same(new Size(1600, 900), image.Size, "JPEG");
+        Check.Same((1600, 900), Jpeg(whole.Value), "JPEG");
         b.Screen.Step++;
         await Check.Until(() => part is not null, "só a parte que mudou");
         Check.That(part!.Value.X > 1300 && part.Value.Y > 800 && part.Value.Jpeg.Length < whole.Value.Jpeg.Length / 3, "região do relógio");
@@ -62,14 +62,14 @@ static class ScreenTests
         var (service, a, b, view) = await Watch(); using var _ = service; await using var __ = a; await using var ___ = b;
         await Check.Until(() => b.Node.Shown.Length == 1, "aviso no PC");
         b.Node.StopShowing();
-        Check.Same("A pessoa deste PC parou a transmissão.", await view.Ended.WaitAsync(TimeSpan.FromSeconds(5)), "botão Parar");
+        Check.Same($"A pessoa deste {Here.Pc} parou a transmissão.", await view.Ended.WaitAsync(TimeSpan.FromSeconds(5)), "botão Parar");
         await using var second = await a.Node.View(a.See("ESTÚDIO"));
         b.Node.Grants.Remove(a.Node.Id);
-        Check.Same("O acesso a este PC foi retirado.", await second.Ended.WaitAsync(TimeSpan.FromSeconds(5)), "permissão retirada");
+        Check.Same($"O acesso a este {Here.Pc} foi retirado.", await second.Ended.WaitAsync(TimeSpan.FromSeconds(5)), "permissão retirada");
         await using var third = await a.Node.View(a.See("ESTÚDIO"));
         b.Node.Locked = true;
-        Check.That((await third.Ended.WaitAsync(TimeSpan.FromSeconds(5))).Contains("bloqueado"), "Windows bloqueado");
-        Check.That((await Check.Fails<IOException>(() => a.Node.View(a.See("ESTÚDIO")), "bloqueado")).Message.Contains("bloqueado"), "nem abre");
+        Check.That((await third.Ended.WaitAsync(TimeSpan.FromSeconds(5))).Contains("bloquead"), "Windows bloqueado");
+        Check.That((await Check.Fails<IOException>(() => a.Node.View(a.See("ESTÚDIO")), "bloqueado")).Message.Contains("bloquead"), "nem abre");
     }
 
     /// <summary>O motivo chega mesmo quando quem vê está mandando muita coisa na hora do fim.</summary>
@@ -81,7 +81,7 @@ static class ScreenTests
             using var over = new CancellationTokenSource();
             var typing = Task.Run(() => { while (!over.IsCancellationRequested) { for (int i = 0; i < 200; i++) view.Input(RemoteInput.Pointer(1, .5, .5)); Thread.Sleep(1); } });
             await Task.Delay(120); b.Node.StopShowing();
-            Check.Same("A pessoa deste PC parou a transmissão.", await view.Ended.WaitAsync(TimeSpan.FromSeconds(5)), $"motivo, vez {turn + 1}");
+            Check.Same($"A pessoa deste {Here.Pc} parou a transmissão.", await view.Ended.WaitAsync(TimeSpan.FromSeconds(5)), $"motivo, vez {turn + 1}");
             over.Cancel(); await typing;
         }
     }
@@ -113,6 +113,16 @@ static class ScreenTests
         await Check.Until(() => back, "a imagem volta");
     }
 
+    /// <summary>O tamanho escrito dentro do próprio JPEG.</summary>
+    static (int, int) Jpeg(Frame frame)
+    {
+        var data = frame.Jpeg.Span;
+        for (int at = 2; at + 9 < data.Length; at += 2 + data[at + 2] * 256 + data[at + 3])
+            if (data[at + 1] is >= 0xC0 and <= 0xC2) return (data[at + 7] * 256 + data[at + 8], data[at + 5] * 256 + data[at + 6]);
+        return default;
+    }
+
+#if WINDOWS
     /// <summary>Lê a tela real uma vez, só para saber se o Windows entrega a imagem. Nada é guardado.</summary>
     static Task CapturaDoWindows()
     {
@@ -124,4 +134,5 @@ static class ScreenTests
         Check.That(frame.Whole && frame.Jpeg.Length > 5000, "quadro");
         return Task.CompletedTask;
     }
+#endif
 }

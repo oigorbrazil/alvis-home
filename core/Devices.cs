@@ -8,6 +8,12 @@ public enum DeviceKind { Home, Phone, Pocket, Alvis }
 public sealed record Device(string Id, string Name, string System, DateTimeOffset Seen, DeviceKind Kind, string Key)
 {
     internal const string Prefix = "Windows Home|auto|op1|", Android = "Android|op1|", Pocket = "Android Home|op1|";
+    /// <summary>
+    /// O Home do Mac usa o mesmo começo, para as versões antigas o verem como um PC, e põe esta marca no fim.
+    /// O serviço aceita até 80 caracteres neste campo.
+    /// </summary>
+    internal const string Apple = "|mac";
+    public bool Mac => Kind == DeviceKind.Home && System.EndsWith(Apple);
     /// <summary>Conversa com este programa pelos sinais do Home.</summary>
     internal bool Speaks => Kind is DeviceKind.Home or DeviceKind.Pocket;
     public static readonly TimeSpan Fresh = TimeSpan.FromSeconds(75);
@@ -32,7 +38,7 @@ sealed class DeviceList(Account account)
     static string Now => DateTimeOffset.UtcNow.ToString("O");
 
     internal Task Register(string id, string name, string key) =>
-        account.Mine("/rest/v1/devices?on_conflict=id", new JsonObject { ["id"] = id, ["name"] = name, ["system"] = Device.Prefix + key, ["seen_at"] = Now },
+        account.Mine("/rest/v1/devices?on_conflict=id", new JsonObject { ["id"] = id, ["name"] = name, ["system"] = Device.Prefix + key + Here.Mark, ["seen_at"] = Now },
             "POST", "resolution=merge-duplicates,return=minimal");
 
     /// <summary>Avisa que está aqui. Falso quando a linha foi apagada em outro aparelho.</summary>

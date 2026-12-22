@@ -134,7 +134,7 @@ public sealed class Showing
     readonly CancellationTokenSource stop = new();
     readonly ILink link; readonly IScreenSource screen; readonly RemoteInput input; readonly Lock typing = new();
     readonly SemaphoreSlim asked = new(0, 1);
-    FrameRequest request; string reason = "A pessoa deste PC parou a transmissão.";
+    FrameRequest request; string reason = $"A pessoa deste {Here.Pc} parou a transmissão.";
     Rights rights;
 
     internal Showing(Device viewer, ILink link, Rights rights, IScreenSource screen, Action<int, int, int, int> emit)
@@ -154,7 +154,7 @@ public sealed class Showing
     /// <summary>Uma permissão mudou enquanto a tela estava aberta.</summary>
     internal void Set(Rights? now)
     {
-        if (now is not { Screen: true }) { Stop("O acesso a este PC foi retirado."); return; }
+        if (now is not { Screen: true }) { Stop($"O acesso a este {Here.Pc} foi retirado."); return; }
         if (now == rights) return;
         rights = now;
         if (!now.Control) lock (typing) input.Release();
@@ -187,7 +187,7 @@ public sealed class Showing
             }
         }
         catch (Exception e) when (e is IOException or OperationCanceledException) { }
-        catch (System.Runtime.InteropServices.ExternalException) { reason = "Este PC não conseguiu ler a própria tela."; }
+        catch (System.Runtime.InteropServices.ExternalException) { reason = $"Este {Here.Pc} não conseguiu ler a própria tela."; }
         finally
         {
             lock (typing) input.Release();

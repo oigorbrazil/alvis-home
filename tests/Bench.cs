@@ -1,10 +1,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
+#if WINDOWS
 using System.Drawing.Imaging;
+#endif
 
 namespace AlvisHome.Tests;
 
+#if WINDOWS
 /// <summary>Uma tela desenhada, para nenhum teste ler a tela real.</summary>
 sealed class PaintedScreen(string name, int count = 1) : IScreenSource
 {
@@ -32,6 +35,8 @@ sealed class PaintedScreen(string name, int count = 1) : IScreenSource
     }
 }
 
+#endif
+
 /// <summary>Um PC de mentira: pastas próprias, a mesma conta falsa e nenhum acesso à rede.</summary>
 sealed class Pc : IAsyncDisposable
 {
@@ -49,7 +54,7 @@ sealed class Pc : IAsyncDisposable
         options = new()
         {
             Home = Path.Combine(Folder, "home"), AccountHome = Path.Combine(Folder, "conta"), Service = service.Service, Screen = Screen, Loopback = true,
-            Emit = (op, x, y, d) => Typed.Enqueue((op, x, y, d)), Marks = _ => [net], DirectLimit = limit ?? TimeSpan.FromSeconds(2.5), AskLimit = ask ?? TimeSpan.FromSeconds(20),
+            Emit = (op, x, y, d) => Typed.Enqueue((op, x, y, d)), Marks = _ => [net], MayShow = () => true, MayControl = () => true, DirectLimit = limit ?? TimeSpan.FromSeconds(2.5), AskLimit = ask ?? TimeSpan.FromSeconds(20),
         };
         if (signed) SignIn(user);
         new Settings(options.Home) { Name = name, Folder = Path.Combine(Folder, "recebidos") };

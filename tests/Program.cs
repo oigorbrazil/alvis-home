@@ -9,10 +9,18 @@ static class Program
     static int Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
+#if !WINDOWS
+        Images.Stand = OperatingSystem.IsWindows() ? PaintedScreen.Jpeg : null;
+#endif
         TaskScheduler.UnobservedTaskException += (_, e) => Console.WriteLine("  tarefa sem dono: " + e.Exception.InnerException);
         if (args is ["--telas", var folder, ..]) return Shots.Run(folder);
+#if !WINDOWS
+        if (args is ["--janelas", var real, ..]) return Whole.Real(real);
+#endif
         if (args is ["--programa", var file, ..]) return Whole.Run(file).GetAwaiter().GetResult();
+#if WINDOWS
         if (args is ["--android", var shots, ..]) return Emulator.Run(shots).GetAwaiter().GetResult();
+#endif
         var wanted = args.FirstOrDefault(a => !a.StartsWith("--")) ?? "";
         var tests = typeof(Program).Assembly.GetTypes().Where(t => t.Name.EndsWith("Tests")).OrderBy(t => t.Name)
             .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Where(m => m.ReturnType == typeof(Task) && m.GetParameters().Length == 0 && !m.Name.Contains('<')).Select(m => (Name: t.Name[..^5] + "." + m.Name, Run: m)))

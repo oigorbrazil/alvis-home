@@ -1,9 +1,5 @@
 using System.Buffers.Binary;
-using System.ComponentModel;
 using System.Drawing;
-using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
-using Monitor = System.Windows.Forms.Screen;
 
 namespace AlvisHome;
 
@@ -12,50 +8,8 @@ public interface IScreenSource
 {
     int Count { get; }
     Rectangle Bounds(int monitor);
-    /// <summary>A imagem do monitor, ou nulo quando o Windows não deixa ler, como na tela de permissão do administrador.</summary>
+    /// <summary>A imagem do monitor, ou nulo quando o sistema não deixa ler, como na tela de permissão do administrador do Windows.</summary>
     Bitmap? Capture(int monitor);
-}
-
-public sealed partial class DesktopScreen : IScreenSource
-{
-    static Monitor[] All => [.. Monitor.AllScreens.OrderByDescending(s => s.Primary).ThenBy(s => s.Bounds.X)];
-    public int Count => Math.Max(1, All.Length);
-    public Rectangle Bounds(int monitor) { var all = All; return all[Math.Clamp(monitor, 0, all.Length - 1)].Bounds; }
-
-    public Bitmap? Capture(int monitor)
-    {
-        var bounds = Bounds(monitor);
-        var pixels = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppRgb);
-        try
-        {
-            using var draw = Graphics.FromImage(pixels);
-            draw.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
-            Pointer(draw, bounds);
-            return pixels;
-        }
-        catch (Win32Exception) { pixels.Dispose(); return null; }
-    }
-
-    [StructLayout(LayoutKind.Sequential)] struct CursorInfo { public int Size, Flags; public IntPtr Handle; public Point Position; }
-    [StructLayout(LayoutKind.Sequential)] struct IconInfo { public int Icon, X, Y; public IntPtr Mask, Color; }
-    [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
-    [DllImport("user32.dll")] static extern bool GetIconInfo(IntPtr icon, out IconInfo info);
-    [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int w, int h, int step, IntPtr brush, int flags);
-    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
-
-    static void Pointer(Graphics draw, Rectangle bounds)
-    {
-        var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
-        if (!GetCursorInfo(ref info) || info.Flags != 1 || !bounds.Contains(info.Position) || !GetIconInfo(info.Handle, out var icon)) return;
-        var dc = draw.GetHdc();
-        try { DrawIconEx(dc, info.Position.X - bounds.Left - icon.X, info.Position.Y - bounds.Top - icon.Y, info.Handle, 0, 0, 0, 0, 3); }
-        finally
-        {
-            draw.ReleaseHdc(dc);
-            if (icon.Mask != 0) DeleteObject(icon.Mask);
-            if (icon.Color != 0) DeleteObject(icon.Color);
-        }
-    }
 }
 
 public enum Quality { Auto, Light, Balanced, High }
@@ -91,7 +45,6 @@ public readonly record struct Frame(bool Whole, int Monitor, int Count, int X, i
 /// <summary>Transforma a tela em quadros. Só um quadro viaja por vez, e a qualidade automática acompanha o tempo dele.</summary>
 public sealed class ScreenEncoder(bool direct)
 {
-    static readonly ImageCodecInfo jpeg = ImageCodecInfo.GetImageEncoders().Single(x => x.FormatID == ImageFormat.Jpeg.Guid);
     int[] previous = [], current = [];
     int width, height, monitor = -1, level = direct ? 2 : 1, fast;
     Quality last;
@@ -113,26 +66,22 @@ public sealed class ScreenEncoder(bool direct)
         var (most, tall, quality) = (request.Quality == Quality.Auto ? level : (int)request.Quality) switch { 1 => (1024, 768, 50), 3 => (2560, 1600, 88), _ => (1600, 1200, 74) };
         double scale = Math.Min(1, Math.Min((double)most / screen.Width, (double)tall / screen.Height));
         int w = Math.Max(1, (int)(screen.Width * scale)), h = Math.Max(1, (int)(screen.Height * scale));
-        using var small = scale < 1 ? new Bitmap(screen, w, h) : null;
+        using var small = scale < 1 ? Images.Shrink(screen, w, h) : null;
         var source = small ?? screen;
         bool full = request.Whole || request.Monitor != monitor || w != width || h != height || request.Quality != last || started - whole > 15000;
         if (current.Length != w * h) (previous, current) = (new int[w * h], new int[w * h]);
-        var data = source.LockBits(new(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
-        try { for (int y = 0; y < h; y++) Marshal.Copy(data.Scan0 + y * data.Stride, current, y * w, w); }
-        finally { source.UnlockBits(data); }
+        Images.Read(source, current);
         var part = full ? new(0, 0, w, h) : Changed(w, h);
         (previous, current) = (current, previous);
         (width, height, monitor, last) = (w, h, request.Monitor, request.Quality);
         if (part.IsEmpty) return new(false, request.Monitor, count, 0, 0, w, h, default);
         if (part.Width == w && part.Height == h) whole = started;
-        using var crop = part.Width == w && part.Height == h ? null : source.Clone(part, PixelFormat.Format32bppRgb);
+        using var crop = part.Width == w && part.Height == h ? null : Images.Cut(source, part);
         using var output = new MemoryStream();
         for (; ; quality -= 15)
         {
             output.SetLength(0);
-            using var options = new EncoderParameters(1);
-            options.Param[0] = new EncoderParameter(Encoder.Quality, (long)quality);
-            (crop ?? source).Save(output, jpeg, options);
+            Images.Save(crop ?? source, quality, output);
             // Pela internet, um quadro inteiro cabe em poucas partes.
             if (output.Length <= (direct ? 3 << 20 : 330_000) || quality <= 25) break;
         }

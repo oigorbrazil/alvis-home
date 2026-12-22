@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Alvis Home</string>
+    <key>CFBundleDisplayName</key><string>Alvis Home</string>
+    <key>CFBundleIdentifier</key><string>app.alvis.home</string>
+    <key>CFBundleVersion</key><string>@VERSAO@</string>
+    <key>CFBundleShortVersionString</key><string>@VERSAO@</string>
+    <key>CFBundleExecutable</key><string>AlvisHome</string>
+    <key>CFBundleIconFile</key><string>AlvisHome.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSLocalNetworkUsageDescription</key><string>Entre aparelhos da mesma rede, a tela e os arquivos vão direto, sem passar pela internet.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Os arquivos que você recebe ficam na pasta Transferências.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Para enviar os arquivos que você escolher na Mesa.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Para enviar os arquivos que você escolher em Documentos.</string>
+</dict>
+</plist>
