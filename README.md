@@ -20,6 +20,8 @@ Na página de [versões](https://github.com/oigorbrazil/alvis-home/releases/late
 
 Para enviar arquivos, solte-os no cartão. Eles chegam em `Downloads\Alvis Home`, ou na pasta escolhida em Configurações.
 
+O Windows e o Mac podem perguntar se o Alvis Home usa a rede local. Com **Permitir**, a tela e os arquivos vão direto pela rede local. Sem isso, tudo funciona pela internet, mais devagar.
+
 ### No celular Android
 
 Instale `AlvisHome.apk` e entre com a mesma conta. No celular você vê o painel, abre a tela dos PCs, usa mouse e teclado se o PC liberar e envia arquivos, também pelo **Compartilhar** de outros apps.
@@ -46,8 +48,6 @@ Depois de instalar, entre com a mesma conta. Já dá para ver os outros aparelho
 - Depois de atualizar o app, o macOS pode exigir essas duas permissões de novo. Remova o Alvis Home da lista com o botão **−** e libere outra vez.
 - Ao controlar um PC pelo Mac, **Command** faz o papel do Ctrl, e **Control**, o do Ctrl da direita. Ao controlar o Mac, o Ctrl do PC vira Command.
 - Ao fechar a janela, o app continua na barra de menus. Para sair de vez, use ⌘Q.
-
-O Windows pode perguntar se o Alvis Home aceita conexões na rede. Com **Permitir**, a tela e os arquivos vão direto pela rede local. Sem isso, tudo funciona pela internet, mais devagar.
 
 ## Segurança
 
