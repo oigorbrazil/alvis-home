@@ -8,3 +8,6 @@ __pycache__/
 *.p12
 *.jks
 *.keystore
+partes/
+testes/
+imagens/

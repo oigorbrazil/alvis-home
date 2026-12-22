@@ -15,7 +15,6 @@ sealed class FakeService : IDisposable
         internal void Drop() { Socket.Abort(); if (!OperatingSystem.IsWindows()) try { call.Response.Abort(); } catch (ObjectDisposedException) { } }
     }
 
-    // Fora do Windows, um endereço em números faz o HttpListener esperar 5 s pelo DNS.
     HttpListener door = null!;
     readonly ConcurrentDictionary<string, string> access = new(), refresh = new();
     readonly HashSet<string> used = [];
@@ -33,7 +32,7 @@ sealed class FakeService : IDisposable
     internal FakeService(int only = 0)
     {
         for (int port = only > 0 ? only : 47000 + RandomNumberGenerator.GetInt32(900); ; port++)
-            try { door = new(); door.Prefixes.Add($"http://{(OperatingSystem.IsWindows() ? "127.0.0.1" : "*")}:{port}/"); door.Start(); Service = new($"http://127.0.0.1:{port}", "sb_publishable_teste_local"); break; }
+            try { door = new(); door.Prefixes.Add($"http://127.0.0.1:{port}/"); door.Start(); Service = new($"http://127.0.0.1:{port}", "sb_publishable_teste_local"); break; }
             catch (HttpListenerException) when (port < 48900 && only == 0) { }
         _ = Task.Run(async () => { while (door.IsListening) try { var call = await door.GetContextAsync(); _ = Task.Run(() => Serve(call)); } catch (Exception e) when (e is HttpListenerException or ObjectDisposedException) { return; } });
     }
