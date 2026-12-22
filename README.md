@@ -15,8 +15,8 @@ Na página de [versões](https://github.com/oigorbrazil/alvis-home/releases/late
 ## Usar
 
 1. Abra `AlvisHome.exe`. Não há instalação. Se o Alvis já está conectado neste PC, o Home usa a mesma conta.
-2. Copie o mesmo arquivo para o outro PC (o botão **+** salva uma cópia) e entre com a mesma conta.
-3. Clique no cartão do outro PC. Na primeira vez, confirme lá o que este aparelho pode fazer: ver a tela, enviar arquivos, usar mouse e teclado.
+2. Instale também no outro aparelho e entre com a mesma conta. Para outro PC, o botão **+** salva uma cópia.
+3. Clique no cartão do outro aparelho. Na primeira vez, confirme lá o que este aparelho pode fazer: ver a tela, enviar arquivos, usar mouse e teclado.
 
 Para enviar arquivos, solte-os no cartão. Eles chegam em `Downloads\Alvis Home`, ou na pasta escolhida em Configurações.
 
@@ -30,10 +30,18 @@ Instale `AlvisHome.apk` e entre com a mesma conta. No celular você vê o painel
 
 ### No Mac
 
+O jeito mais curto é colar esta linha no **Terminal**. Ela baixa a versão certa para o seu Mac, instala em Aplicativos e abre:
+
+```bash
+curl -fL "https://github.com/oigorbrazil/alvis-home/releases/latest/download/AlvisHome-Mac-$([ "$(uname -m)" = arm64 ] && echo AppleSilicon || echo Intel).zip" -o /tmp/alvis-home.zip && ditto -x -k /tmp/alvis-home.zip /Applications && open "/Applications/Alvis Home.app"
+```
+
+Sem o Terminal:
+
 1. Abra o ZIP e arraste **Alvis Home** para a pasta **Aplicativos**.
 2. Abra o app. Ele não tem a assinatura paga da Apple, então o macOS o bloqueia na primeira vez: vá em **Ajustes do Sistema → Privacidade e Segurança**, desça até o aviso sobre o Alvis Home e clique em **Abrir Mesmo Assim**.
-3. Entre com a mesma conta. Já dá para ver os outros aparelhos e trocar arquivos.
-4. Para os outros verem a tela do Mac, libere **Gravação de Tela**. Para usarem o mouse e o teclado dele, libere **Acessibilidade**. O app leva você ao ajuste certo, em **Configurações → Permissões do macOS**.
+
+Depois de instalar, entre com a mesma conta. Já dá para ver os outros aparelhos e trocar arquivos. Para os outros verem a tela do Mac, libere **Gravação de Tela**. Para usarem o mouse e o teclado dele, libere **Acessibilidade**. O app leva você ao ajuste certo, em **Configurações → Permissões do macOS**.
 
 - Depois de atualizar o app, o macOS pode exigir essas duas permissões de novo. Remova o Alvis Home da lista com o botão **−** e libere outra vez.
 - Ao controlar um PC pelo Mac, **Command** faz o papel do Ctrl, e **Control**, o do Ctrl da direita. Ao controlar o Mac, o Ctrl do PC vira Command.
