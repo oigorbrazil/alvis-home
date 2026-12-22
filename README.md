@@ -60,7 +60,7 @@ Sem o Terminal:
 Depois de instalar, entre com a mesma conta. Já dá para ver os outros aparelhos e trocar arquivos. Para os outros verem a tela do Mac, libere **Gravação de Tela**. Para usarem o mouse e o teclado dele, libere **Acessibilidade**. O app leva você ao ajuste certo, em **Configurações → Permissões do macOS**.
 
 - Depois de atualizar o app, o macOS pode exigir essas duas permissões de novo. Remova o Alvis Home da lista com o botão **−** e libere outra vez.
-- Ao controlar um PC pelo Mac, **Command** faz o papel do Ctrl, e **Control**, o do Ctrl da direita. Ao controlar o Mac, o Ctrl do PC vira Command. **⌘Tab** vira Alt+Tab e **⌘Espaço** abre o Iniciar do PC; para isso, este Mac também precisa da permissão de **Acessibilidade**. A tela cheia é **⌃⌘F**.
+- Ao controlar um PC pelo Mac, **Command** faz o papel do Ctrl, e **Control**, o do Ctrl da direita. Ao controlar o Mac, o Ctrl e a tecla Windows do PC viram Command: **Windows+Tab** troca de app. **⌘Tab** vira Alt+Tab e **⌘Espaço** abre o Iniciar do PC; para isso, este Mac também precisa da permissão de **Acessibilidade**. A tela cheia é **⌃⌘F**.
 - Versões novas do macOS podem perguntar se o Alvis Home pode colar de outros apps. Sem essa permissão, copiar e colar não funciona.
 - Ao fechar a janela, o app continua na barra de menus. Para sair de vez, use ⌘Q.
 
