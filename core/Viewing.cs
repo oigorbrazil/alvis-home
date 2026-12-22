@@ -29,12 +29,16 @@ public sealed class PcViewing : Viewing
     readonly ILink link;
     readonly CancellationTokenSource stop = new();
     readonly Channel<byte[]> inputs = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropOldest });
-    readonly Task running;
+    readonly Task running; readonly ClipFlow clips; readonly Func<string[], Transfer> carry;
+    readonly ISound speaker; readonly SoundWire.Unpacker unpacker = new(); SoundQueue? heard; IDisposable? mouth; volatile bool sound;
+    readonly HashSet<byte> down = []; volatile bool pastes, bringing; int pressed;
     readonly Stopwatch clock = Stopwatch.StartNew();
     int frames, shown; long bytes; bool whole = true; Quality quality; int limit; byte monitor;
 
-    internal PcViewing(Device device, ILink link, Rights rights) : base(device)
+    internal PcViewing(Device device, ILink link, Rights rights, IClipboard board, ISound speaker, Func<string[], Transfer> carry) : base(device)
     {
+        this.speaker = speaker;
+        this.carry = carry; clips = new ClipFlow(link, board, text => Told?.Invoke(text)).Older();
         (this.link, Rights) = (link, rights);
         running = Task.Run(Run);
     }
@@ -44,9 +48,14 @@ public sealed class PcViewing : Viewing
     /// <summary>Os quadros por segundo pedidos. Zero deixa com o outro aparelho.</summary>
     public int Limit { get => limit; set { limit = value; _ = Notify(); } }
     public byte Monitor { get => monitor; set { monitor = value; Refresh(); } }
+    /// <summary>Tocar aqui o som do outro aparelho. As versões até a 1.3 não o mandam.</summary>
+    public bool Sound { get => sound; set { if (sound == value) return; sound = value; _ = Hearing(); } }
+    async Task Hearing() { try { await link.Send(Say.Sound, SoundWire.Ask(sound)); } catch (Exception e) when (e is IOException or OperationCanceledException) { } }
     /// <summary>O cursor do outro aparelho. As versões até a 1.2 o mandam dentro da imagem, e aqui ele fica desconhecido.</summary>
     public RemotePointer Pointer { get; private set; } = new();
     public event Action? Pointed;
+    /// <summary>Um aviso para quem está vendo, como o de arquivos que chegaram.</summary>
+    public event Action<string>? Told;
     public double Fps { get; private set; }
     public double Rate { get; private set; }
     public void Refresh() { whole = true; _ = Notify(); }
@@ -70,14 +79,22 @@ public sealed class PcViewing : Viewing
         {
             // Dois pedidos: enquanto um quadro é desenhado aqui, o outro aparelho já lê, comprime e manda o seguinte.
             await Ask(); await Ask();
+            if (Rights.Control) await link.Send(Say.Clip, new[] { ClipFlow.Hello });
             while (true)
             {
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
                 limit.CancelAfter(TimeSpan.FromSeconds(15));
                 var (kind, body) = await link.Receive(limit.Token);
                 if (kind == Say.End) { reason = Say.Object(body).Text("reason") is { Length: > 0 } why ? why : "O outro aparelho encerrou."; break; }
-                if (kind == Say.Info) { var info = Say.Object(body); Rights = new(true, info.Flag("files"), info.Flag("control")); Tell(); continue; }
+                if (kind == Say.Info) { var info = Say.Object(body); bool had = Rights.Control; Rights = new(true, info.Flag("files"), info.Flag("control")); if (!had && Rights.Control) await link.Send(Say.Clip, new[] { ClipFlow.Hello }); Tell(); continue; }
+                if (kind == Say.Clip) { if (body is [ClipFlow.Yes]) pastes = true; else if (Rights.Control && body is [ClipFlow.Part, ..]) clips.Take(body); continue; }
                 if (kind == Say.Pointer) { Pointer = PointerWire.Read(Pointer, body); Pointed?.Invoke(); continue; }
+                if (kind == Say.Sound)
+                {
+                    if (!sound) continue;
+                    if (heard is null) mouth = speaker.Play(heard = link.Direct ? new(60, 300) : new(500, 2500));
+                    heard.Write(unpacker.Unpack(body)); continue;
+                }
                 if (kind != Say.Frame) continue;
                 shown = 1;
                 var frame = Frame.Unpack(body);
@@ -96,6 +113,7 @@ public sealed class PcViewing : Viewing
         catch (OperationCanceledException) { reason = stop.IsCancellationRequested ? "" : "O outro aparelho parou de responder."; }
         catch (IOException e) { reason = stop.IsCancellationRequested ? "" : e.Message; }
         inputs.Writer.TryComplete();
+        mouth?.Dispose();
         await typing;
         await link.Bye("");
         await link.DisposeAsync();
@@ -110,12 +128,42 @@ public sealed class PcViewing : Viewing
             {
                 // De vários movimentos seguidos do mouse, só o último importa.
                 if (packet[0] == 1 && inputs.Reader.TryPeek(out var next) && next[0] == 1) continue;
+                // O que foi copiado aqui chega antes da tecla ou do clique que vai usar.
+                if (packet[0] is not (0 or 1) && Rights.Control)
+                {
+                    bool paste = Pasting(packet);
+                    if (paste && bringing) continue;
+                    if (pastes && await clips.Offer(paste, stop.Token) is { } files) { _ = Bring(files); continue; }
+                    if (packet[0] is 2 or 4 or 6 or 11 || packet[0] == 9 && packet[1] is < 0xA0 or > 0xA5) pressed++;
+                }
+                else if (packet[0] == 0) down.Clear();
                 await link.Send(Say.Input, packet);
                 // Pela internet, cada movimento gasta mensagens do serviço.
                 if (packet[0] == 1 && !link.Direct) await Task.Delay(50);
             }
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or OperationCanceledException) { }
+    }
+
+    bool Pasting(byte[] packet)
+    {
+        if (packet[0] == 10) down.Remove(packet[1]);
+        if (packet[0] != 9) return false;
+        down.Add(packet[1]);
+        bool Held(params ReadOnlySpan<byte> keys) { foreach (byte key in keys) if (down.Contains(key)) return true; return false; }
+        return packet[1] == 'V' && (Held(0x11, 0xA2, 0xA3) || Device.Mac && Held(0x5B, 0x5C)) || packet[1] == 0x2D && Held(0x10, 0xA0, 0xA1);
+    }
+
+    /// <summary>Arquivos copiados vão por um envio próprio. Quando chegam, são colados, se a pessoa não mexeu em mais nada lá.</summary>
+    async Task Bring(string[] files)
+    {
+        bringing = true; int before = pressed; var transfer = carry(files);
+        Told?.Invoke($"Enviando {transfer.Title} para colar em {Device.Name}…");
+        await transfer.Finished;
+        bringing = false;
+        if (transfer.State != TransferState.Done) { if (transfer.Error != "") Told?.Invoke(transfer.Error); return; }
+        if (pressed != before || !Rights.Control) { Told?.Invoke($"{transfer.Did("chegou", "chegaram")} a {Device.Name}. Agora é só colar lá."); return; }
+        foreach (byte[] packet in new byte[][] { [9, 0xA2], [9, (byte)'V'], [10, (byte)'V'], [10, 0xA2] }) Input(packet);
     }
 
     public override async ValueTask DisposeAsync() { stop.Cancel(); await running; }
@@ -156,11 +204,11 @@ public sealed class Showing
     readonly SemaphoreSlim asked = new(0);
     readonly System.Collections.Concurrent.ConcurrentQueue<long> travelling = new();
     readonly Lock asking = new(); FrameRequest request; bool whole, modern; double trip; string reason = $"A pessoa deste {Here.Pc} parou a transmissão.";
-    Rights rights;
+    Rights rights; readonly IClipboard board; readonly ISound sound; volatile ClipFlow? clips;
 
-    internal Showing(Device viewer, ILink link, Rights rights, IScreenSource screen, Action<int, int, int, int> emit)
+    internal Showing(Device viewer, ILink link, Rights rights, IScreenSource screen, Action<int, int, int, int> emit, IClipboard board, ISound sound)
     {
-        (Viewer, this.link, this.rights, this.screen) = (viewer, link, rights, screen);
+        (this.board, this.sound) = (board, sound); (Viewer, this.link, this.rights, this.screen) = (viewer, link, rights, screen);
         input = new(emit);
     }
 
@@ -189,7 +237,7 @@ public sealed class Showing
 
     internal async Task Run()
     {
-        Task drawing = Task.CompletedTask, reading = Task.CompletedTask, pointing = Task.CompletedTask;
+        Task drawing = Task.CompletedTask, reading = Task.CompletedTask, pointing = Task.CompletedTask, copying = Task.CompletedTask, talking = Task.CompletedTask; SoundFlow? voice = null;
         using var over = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
         CancellationTokenSource? limit = null;
         try
@@ -207,6 +255,20 @@ public sealed class Showing
                 var (kind, body) = await receiving;
                 if (kind == Say.End) { reason = ""; break; }
                 if (kind == Say.Next) Take(body);
+                else if (kind == Say.Sound && body is [0, var on])
+                {
+                    if (on == 0) { voice?.Dispose(); voice = null; }
+                    else if (voice is null) { voice = new(link, sound); talking = voice.Run(over.Token); _ = talking.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
+                }
+                else if (kind == Say.Clip && rights.Control)
+                {
+                    if (body is [ClipFlow.Part, ..]) { clips?.Take(body); continue; }
+                    if (body is not [ClipFlow.Hello]) continue;
+                    // Daqui só sai o que for copiado depois deste pedido.
+                    bool first = clips is null; clips = new(link, board);
+                    await link.Send(Say.Clip, new[] { ClipFlow.Yes });
+                    if (first) copying = Task.Run(() => Copy(over.Token));
+                }
                 else if (kind == Say.Input && rights.Control) lock (typing) if (rights.Control) input.Accept(body, screen.Bounds(request.Monitor));
             }
         }
@@ -215,15 +277,25 @@ public sealed class Showing
         finally
         {
             lock (typing) input.Release();
-            over.Cancel();
+            over.Cancel(); voice?.Dispose();
             // Só aqui, e não ao sair do laço: quem desenha pode acabar antes de este aviso chegar à leitura, que então nunca terminaria.
             limit?.Cancel();
             try { await reading; } catch (Exception e) when (e is IOException or OperationCanceledException) { }
             limit?.Dispose();
             if (reason != "") await link.Bye(reason);
             await link.DisposeAsync();
-            foreach (var one in new[] { drawing, pointing })
+            foreach (var one in new[] { drawing, pointing, copying, talking })
                 try { await one; } catch (Exception e) when (e is IOException or OperationCanceledException or System.Runtime.InteropServices.ExternalException) { }
+        }
+    }
+
+    /// <summary>O que é copiado aqui, com o controle liberado, também vai para quem vê.</summary>
+    async Task Copy(CancellationToken over)
+    {
+        while (true)
+        {
+            await Task.Delay(link.Direct ? 120 : 500, over);
+            if (rights.Control) await clips!.Offer(false, over);
         }
     }
 

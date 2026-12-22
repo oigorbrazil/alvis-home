@@ -11,7 +11,7 @@ import org.json.JSONObject;
 /** Uma conexão cifrada entre dois aparelhos, direta ou pela internet. */
 abstract class Link implements Closeable {
     /** Os tipos de registro, iguais aos de core/Files.cs. */
-    static final int NEXT = 1, INPUT = 2, FRAME = 3, INFO = 4, END = 5, BEGIN = 6, READY = 7, FILE = 8, DATA = 9, CLOSE = 10, ACK = 11, SAVED = 12;
+    static final int NEXT = 1, INPUT = 2, FRAME = 3, INFO = 4, END = 5, BEGIN = 6, READY = 7, FILE = 8, DATA = 9, CLOSE = 10, ACK = 11, SAVED = 12, SOUND = 15;
     static final int LARGEST = 4 << 20;
 
     static final class Record {

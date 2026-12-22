@@ -13,7 +13,7 @@ Uma "casa" com os aparelhos da pessoa. Quem entra com a conta Alvis vê os próp
 - Ver a tela do Android pelo app Alvis atual, sem mudar o app do celular.
 - Enviar arquivos e pastas para um PC, pelo cartão ou pelo menu.
 - Conexão direta na rede local. Sem caminho direto, usa o Supabase Realtime, com qualidade menor.
-- Mouse e teclado opcionais e desligados no início.
+- Mouse e teclado opcionais e desligados no início. Desde a 1.4, vêm ligados; quem é visto ainda pode desligar.
 
 ## O que fica de fora
 
@@ -103,6 +103,18 @@ Medido em um PC com tela 1920 × 1080: cada quadro levava 67 ms, um depois do ou
 - **Escolha de FPS:** 0 (automático), 15, 30, 60 e 120, guardada em cada aparelho que vê. O automático usa 60 na rede local e 10 pela internet, onde o máximo é 15.
 - **Cursor por fora da imagem:** quem vê pede com um quinto byte no pedido de quadro. O lugar e o desenho do cursor vão em registros próprios (tipo 13), que as versões antigas ignoram. Para quem não pede, como o Android e a 1.2, o cursor continua desenhado na imagem.
 - **Quem se destaca:** o cursor do outro aparelho nunca fica menor que um cursor comum. O daqui vira um ponto quando só se olha e some quando se controla. Durante o movimento, o de lá acompanha a mão sem esperar a rede.
+
+## Copiar e colar, teclado e som (1.4)
+
+- **Área de transferência:** só com permissão de mouse e teclado, e só com a tela aberta. O que se copia aqui vai antes do primeiro clique ou tecla; o que se copia lá vem na hora. O que já estava copiado lá antes de abrir não vem.
+- **Senhas:** o que um gerenciador marca como segredo só sai quando a pessoa manda colar, e chega marcado.
+- **Arquivos copiados:** vão de quem vê para quem é visto, pelo envio comum, quando a pessoa manda colar. A tecla é segurada até eles chegarem. Se a pessoa mexer em outra coisa nesse tempo, nada é colado sozinho.
+- **Limites:** 32 MB direto e 4 MB pela internet. Registros próprios (tipos 14 e 15), que as versões antigas ignoram.
+- **Teclado inteiro no Windows:** um gancho de teclado em linha própria, que só existe enquanto a imagem tem o foco. Pega Win, Esc, Print Screen e, com Alt, Tab, Espaço e F4.
+- **Teclado inteiro no Mac:** um event tap, com a permissão de Acessibilidade, também só enquanto a imagem tem o foco.
+- **Som no Windows:** WASAPI em loopback. **No Mac:** ScreenCaptureKit, com a mesma permissão da tela e sem o que o próprio app toca. O microfone não é usado.
+- **Formato:** PCM de 48 kHz em estéreo na rede local; pela internet, ADPCM de 24 kHz em um canal, cerca de 12 KB por segundo. Silêncio não é enviado.
+- **Espera:** curta, e o que atrasa é jogado fora, para o som não ficar atrás da imagem.
 
 ## O app para Mac
 

@@ -76,7 +76,7 @@ static class Emulator
         await Do("dedos", "0:0.5:0.5", "1:0.5:0.5", "w:80", "0:0.5:0.5", "1:0.5:0.5"); await Task.Delay(400); await Shot("08-perto");
         await Do("dedos", "0:0.5:0.5", "1:0.5:0.5", "w:80", "0:0.5:0.5", "1:0.5:0.5"); await Task.Delay(400);
         // Mouse
-        await Tap("Usar mouse e teclado"); await Task.Delay(300); Check.Same(0, pc.Typed.Count, "nada chega antes de um toque");
+        await Sees("Controlando"); await Task.Delay(300); Check.Same(0, pc.Typed.Count, "nada chega antes de um toque");
         async Task<(int Op, int X, int Y, int Delta)[]> Got(string what, Func<(int Op, int X, int Y, int Delta)[], bool> good, params string[] order)
         {
             pc.Typed.Clear(); await Do(order);

@@ -16,6 +16,14 @@ static class Machine
     internal static void StayAwake() { if (Real) Apple.StayAwake(); }
     internal static void Call(bool insist) { if (Real) Apple.Call(insist); }
     internal static void Hide(bool others) { if (Real) Apple.Tell(Apple.Tell(Apple.Class("NSApplication"), "sharedApplication"), others ? "hideOtherApplications:" : "hide:", 0); }
+    static object? hearing;
+    /// <summary>Entrega a uma janela as teclas que o macOS guardaria para si. Só uma por vez.</summary>
+    internal static void Hear(object who, Func<ushort, ulong, bool, bool>? take)
+    {
+        if (take is null && hearing != who) return;
+        hearing = take is null ? null : who;
+        if (Real) Apple.Hear(take);
+    }
     /// <summary>Centraliza os três botões do macOS na barra de 44 px. Uma barra de ferramentas vazia faz isso, mas atrapalha a tela cheia.</summary>
     internal static void Lights(nint window, bool on)
     {

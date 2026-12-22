@@ -140,7 +140,7 @@ static class Whole
         var search = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(home).OfType<TextBox>().First(); Press(search.PointToScreen(new(60, search.Bounds.Height / 2))); await Task.Delay(400);
         Check.That(search.IsFocused, "a busca, dentro da barra de título, recebe o clique"); Console.WriteLine("ok    clique na barra de título");
         await home.Open(a.See("ESTÚDIO")); var viewer = home.Viewers.Single(); await Check.Until(() => viewer.Shown is not null, "imagem"); await Task.Delay(800);
-        var hands = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(viewer).OfType<CheckBox>().Single(); hands.IsChecked = true; viewer.Activate(); viewer.Screen.Focus(); await Task.Delay(500);
+        viewer.Activate(); viewer.Screen.Focus(); await Task.Delay(500);
         async Task Got(string what, Action act, params (int, int, int, int)[] want)
         {
             b.Typed.Clear(); act(); (int, int, int, int)[] Now() => [.. b.Typed.Where(t => t.Op != 1).Select(t => (t.Op, t.X, 0, 0))];
@@ -155,7 +155,12 @@ static class Whole
         await Got("acento sozinho", () => { Tap(0xA4, 'E'); Tap(0x20); }, (11, '´', 0, 0));
         await Got("seta", () => Tap(0x25), (9, 0x25, 0, 0), (10, 0x25, 0, 0));
         await Got("clique", () => Press(viewer.Screen.PointToScreen(new(viewer.Screen.Bounds.Width / 2, viewer.Screen.Bounds.Height / 2))), (2, 0, 0, 0), (3, 0, 0, 0));
-        Snap("janela-vendo-outro"); Tap(0x1B); await Task.Delay(300); Check.That(hands.IsChecked != true, "Esc devolve o controle");
+        await Got("Esc vai para lá", () => Tap(0x1B), (9, 0x1B, 0, 0), (10, 0x1B, 0, 0));
+        // O que o macOS guardaria para si: trocar de programa, o Spotlight, esconder e sair.
+        await Got("⌘Tab vira Alt+Tab", () => Tap(0xA2, 0x09), (9, 0xA2, 0, 0), (10, 0xA2, 0, 0), (9, 0xA4, 0, 0), (9, 9, 0, 0), (10, 9, 0, 0), (10, 0xA4, 0, 0));
+        await Got("⌘Espaço abre o Iniciar", () => Tap(0xA2, 0x20), (9, 0xA2, 0, 0), (10, 0xA2, 0, 0), (9, 0x5B, 0, 0), (10, 0x5B, 0, 0));
+        await Got("⌘Q não fecha o app daqui", () => Tap(0xA2, 'Q'), (9, 0xA2, 0, 0), (9, 'Q', 0, 0), (10, 'Q', 0, 0), (10, 0xA2, 0, 0));
+        Check.That(viewer.IsActive, "a janela continua na frente"); Snap("janela-vendo-outro");
 
         // O aviso de que esta tela está sendo vista fica por cima de tudo.
         await HostBar.Show(b.Node, b.Node.Shown.Single()); var bar = HostBar.Open!; nint handle = bar.TryGetPlatformHandle()!.Handle;

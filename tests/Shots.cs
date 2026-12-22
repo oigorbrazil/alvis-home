@@ -112,18 +112,20 @@ static class Shots
         Click(home, "ESTÚDIO. ");
         var viewer = await Window<ViewerWindow>(); await Sees(viewer, "Confirme em ESTÚDIO"); await Shot(viewer, "06-esperando");
         await Sees(studio, "Liberar SALA?"); await Shot(studio, "07-pedido");
-        Click(studio, "Usar mouse e teclado"); Click(studio, "Liberar");
+        Click(studio, "Liberar");
         await Check.Until(() => viewer.Shown is not null, "imagem do outro PC"); await Sees(viewer, "Direto na rede"); await Task.Delay(1200);
         await Shot(viewer, "08-vendo"); await Shot(HostBar.Open!, "09-aviso");
-        Check.That(b.Node.Grants.All.Single().Rights == new Rights(true, true, true), "permissões escolhidas");
+        Check.That(b.Node.Grants.All.Single().Rights == new Rights(true, true, true), "tudo já vem liberado"); Check.That(!Words(viewer).Contains("Mouse e teclado"), "sem o botão antigo");
         // Cursor do outro aparelho e quadros por segundo -------------------------------------------------------
         b.Screen.Spot = new(true, 960, 540, 100); await Check.Until(() => viewer.Ghosted.IsVisible, "o cursor de lá aparece"); await Calm(200);
-        Check.That(Math.Abs(Canvas.GetLeft(viewer.Ghosted) + viewer.Ghosted.Width / 32 - viewer.Screen.ActualWidth / 2) < 2 && viewer.Ghosted.Width >= 32, "no meio da imagem e em tamanho visível"); Check.That(viewer.Screen.Cursor is not null, "o daqui vira um ponto");
+        Check.That(Math.Abs(Canvas.GetLeft(viewer.Ghosted) + viewer.Ghosted.Width / 32 - viewer.Screen.ActualWidth / 2) < 2 && viewer.Ghosted.Width >= 32, "no meio da imagem e em tamanho visível"); Check.That(viewer.Screen.Cursor == System.Windows.Input.Cursors.None, "no controle, só o cursor de lá");
         await Shot(viewer, "08b-cursor");
         Find<ComboBox>(viewer, "Quadros por segundo").SelectedIndex = 3; Check.That(a.Node.Settings.Fps == 60 && viewer.Viewing is PcViewing { Limit: 60 }, "60 fps escolhido e guardado");
         b.Screen.Rolling = true; await Task.Delay(2600); double rate = ((PcViewing)viewer.Viewing!).Fps; Console.WriteLine($"  janela a {rate:0} quadros por segundo, tela inteira rolando");
         Check.That(rate > 45 || Environment.GetEnvironmentVariable("CI") is not null, "ritmo na janela"); await Shot(viewer, "08c-60fps"); b.Screen.Rolling = false; b.Screen.Step++; await Task.Delay(300);
-        Click(viewer, "Mouse e teclado"); await Sees(viewer, "Esc devolve o controle"); Check.That(viewer.Screen.Cursor == System.Windows.Input.Cursors.None, "no controle, só o cursor de lá"); Click(viewer, "Mouse e teclado");
+        Click(viewer, "Desligar o som"); Check.That(!a.Node.Settings.Sound && viewer.Viewing is PcViewing { Sound: false }, "som desligado"); await Shot(viewer, "08d-sem-som"); Click(viewer, "Ligar o som"); Check.That(a.Node.Settings.Sound, "e ligado");
+        b.Node.Grants.Change(a.Node.Id, new(true, true, false)); await Sees(viewer, "Só a imagem e o som"); await Shot(viewer, "08e-sem-controle"); Check.That(viewer.Screen.Cursor != System.Windows.Input.Cursors.None, "olhando, o daqui vira um ponto");
+        b.Node.Grants.Change(a.Node.Id, new(true, true, true)); await Check.Until(() => !Words(viewer).Contains("Só a imagem"), "controle de volta");
         Click(viewer, "Monitor"); await Task.Delay(500);
         await Sees(studio, "SALA está vendo esta tela"); await Shot(studio, "10-sendo-visto");
         Click(studio, "Parar"); await Sees(viewer, "A tela foi encerrada"); await Shot(viewer, "11-encerrada");
@@ -135,6 +137,7 @@ static class Shots
         // Arquivos ------------------------------------------------------------------------------------------
         var film = a.Make("Viagem para a praia.mp4", new byte[41_000_000]); var note = a.Make("notas.txt", [1, 2, 3]);
         await home.Send(a.See("ESTÚDIO"), [note]); await Sees(home, "notas.txt enviado");
+        a.Board.Write(new("um texto copiado")); await home.SendCopied(a.See("ESTÚDIO")); await Sees(home, "Texto copiado.txt enviado"); Check.Same("um texto copiado", b.Board.Read()!.Text, "pronto para colar lá");
         c.Answer = null; await home.Send(a.See("NOTEBOOK DA ANA"), [note]); await Sees(home, "não liberou o acesso");
         a.Node.ClearTransfers();
         _ = home.Send(a.See("ESTÚDIO"), [film, note]); await Check.Until(() => a.Node.Transfers.All(t => !t.Active), "envio");

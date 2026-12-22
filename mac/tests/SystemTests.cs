@@ -101,6 +101,40 @@ static class SystemTests
         Check.That(screen.Capture(9) is not null, "monitor que não existe cai no último"); screen.Rest(); await Task.Delay(500);
     }
 
+    static Task AreaDeTransferencia()
+    {
+        if (Skip()) return Task.CompletedTask;
+        if (Environment.GetEnvironmentVariable("CI") is null) { Console.WriteLine("  (usa a área de transferência de verdade: só no GitHub)"); return Task.CompletedTask; }
+        var board = new SystemClipboard(); long before = board.Version;
+        Check.That(board.Write(new("ação €😀\nsegunda linha")), "grava texto"); Check.That(board.Version != before, "a versão muda");
+        Check.That(board.Read() is { Secret: false, Text: "ação €😀\nsegunda linha" }, "lê texto");
+        string Other(string program, string input, params string[] with) { using var run = Process.Start(new ProcessStartInfo(program, with) { RedirectStandardInput = true, RedirectStandardOutput = true, Environment = { ["LC_CTYPE"] = "UTF-8" } })!; run.StandardInput.Write(input); run.StandardInput.Close(); string said = run.StandardOutput.ReadToEnd(); run.WaitForExit(); return said; }
+        Check.Same("ação €😀\nsegunda linha", Other("/usr/bin/pbpaste", ""), "outro programa cola"); Other("/usr/bin/pbcopy", "de outro programa"); Check.Same("de outro programa", board.Read()!.Text, "e copia");
+        Check.That(board.Write(new Clip("senha-de-teste") { Secret = true }) && board.Read() is { Secret: true, Text: "senha-de-teste" }, "segredo continua marcado");
+        string file = Path.Combine(Path.GetTempPath(), "olá mundo.txt"), photo = Path.Combine(Path.GetTempPath(), "alvis-home-foto.png"); File.WriteAllText(file, "x");
+        Check.That(board.Write(new(Files: [file])) && board.Read()!.Files is [var got] && Path.GetFileName(got).Normalize() == "olá mundo.txt" && File.Exists(got), "arquivos");
+        // Uma imagem que outro programa pôs lá.
+        Other("/usr/sbin/screencapture", "", "-x", "-R0,0,40,30", photo);
+        if (File.Exists(photo)) { var data = File.ReadAllBytes(photo); Check.That(board.Write(new(Image: data)) && board.Read()!.Image!.AsSpan().SequenceEqual(data), "imagem igual"); }
+        Other("/usr/sbin/screencapture", "", "-x", "-c", "-R0,0,40,30"); Check.That(board.Read()!.Image is { Length: > 60 } shot && Clip.IsPng(shot), "imagem de outro programa"); File.Delete(file); File.Delete(photo);
+        return Task.CompletedTask;
+    }
+
+    static async Task Som()
+    {
+        if (Skip()) return;
+        if (!Apple.SeesScreen) { Console.WriteLine("  (sem permissão de gravação de tela: não conferido)"); return; }
+        // Outro programa toca: o que o próprio Alvis Home toca fica de fora da leitura.
+        string file = Path.Combine(Path.GetTempPath(), "alvis-home-tom.wav"); int many = 48000 * 3;
+        using (var wav = new BinaryWriter(File.Create(file))) { wav.Write("RIFF"u8); wav.Write(36 + many * 4); wav.Write("WAVEfmt "u8); wav.Write(16); wav.Write((short)1); wav.Write((short)2); wav.Write(48000); wav.Write(192000); wav.Write((short)4); wav.Write((short)16); wav.Write("data"u8); wav.Write(many * 4); for (int i = 0; i < many; i++) { short v = (short)(Math.Sin(i * 440 * Math.Tau / 48000) * 9000); wav.Write(v); wav.Write(v); } }
+        var sound = new SystemSound(); var heard = new List<short>(); using var ear = sound.Listen(p => { lock (heard) heard.AddRange(p); }); Check.That(ear is not null, "o macOS abre o som");
+        using (var play = Process.Start(new ProcessStartInfo("/usr/bin/afplay", [file]) { RedirectStandardError = true })!) { if (!play.WaitForExit(10000)) play.Kill(); } await Task.Delay(300); File.Delete(file);
+        short[] all; lock (heard) all = [.. heard]; int start = Array.FindIndex(all, v => Math.Abs((int)v) > 1000) & ~1;
+        if (start < 0 || all.Length - start < 115200) Console.WriteLine($"  (chegaram {all.Length} amostras, sem o tom; este Mac pode não ter saída de som: não conferido)");
+        else { double pure = SoundTests.Purity(all.AsSpan(start + 9600, 96000), 440); Console.WriteLine($"  tom ouvido, pureza {pure:0.000}"); Check.That(pure > .95, "a mesma nota"); }
+        var queue = new SoundQueue(60, 2000); queue.Write(new short[48000 * 2]); using (var mouth = sound.Play(queue)) { await Task.Delay(700); Console.WriteLine($"  saída {(mouth is null ? "não existe" : $"aberta, faltam {queue.Waiting} ms de 1000")}"); Check.That(mouth is null || queue.Waiting < 900, "a saída toca"); }
+    }
+
     static async Task Mouse()
     {
         if (Skip()) return;

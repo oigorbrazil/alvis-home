@@ -30,6 +30,8 @@ public sealed class Settings
     public bool Reminded { get => Flag("reminded"); set => Write("reminded", value); }
     /// <summary>Quadros por segundo ao ver outro aparelho. Zero é o automático.</summary>
     public int Fps { get { lock (turn) return (int)data.Number("fps") is var chosen && FrameRequest.Choices.Contains(chosen) ? chosen : 0; } set => Write("fps", value); }
+    /// <summary>Tocar aqui o som do aparelho que está sendo visto.</summary>
+    public bool Sound { get { lock (turn) return data["sound"] is null || data.Flag("sound"); } set => Write("sound", value); }
     public string[] Favorites { get { lock (turn) return data.Texts("favorites", 500); } }
     /// <summary>Aparelhos usados, do mais novo para o mais antigo.</summary>
     public string[] Recent { get { lock (turn) return data.Texts("recent", 50); } }

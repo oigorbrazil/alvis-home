@@ -83,7 +83,7 @@ sealed class HostBar : Window
         if (all.Length == 0) { over = true; keep.Stop(); node.Changed -= Later; open = null; Close(); return; }
         text.Text = all.Length == 1 ? $"{all[0].Viewer.Name} está vendo esta tela" : $"{all.Length} aparelhos estão vendo esta tela";
         text.ToolTip = string.Join("\n", all.Select(s => s.Viewer.Name));
-        more.Text = all.Any(s => s.Control) ? "Mouse e teclado liberados" : "Somente a imagem";
+        more.Text = all.Any(s => s.Control) ? "Mouse e teclado liberados" : "Só a imagem e o som";
         var window = new WindowInteropHelper(this).Handle;
         if (window != 0) SetWindowPos(window, -1, 0, 0, 0, 0, 0x13);
     }

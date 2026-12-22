@@ -59,7 +59,7 @@ public partial class App : Application
     {
         if (Environment.GetEnvironmentVariable("ALVIS_HOME_TESTE") is { Length: > 0 } test && test.Split('|') is [var url, var key, var home]
             && Uri.TryCreate(url, UriKind.Absolute, out var at) && at.Host == "127.0.0.1")
-            return new() { Home = Path.Combine(home, "home"), AccountHome = Path.Combine(home, "conta"), Service = new(url, key), Loopback = true };
+            return new() { Home = Path.Combine(home, "home"), AccountHome = Path.Combine(home, "conta"), Service = new(url, key), Loopback = true, Clipboard = new QuietClipboard(), Sound = new QuietSound() };
         string folder = Environment.GetEnvironmentVariable("CODING_OPUS_POLICY") is { Length: > 0 } policy && Path.GetDirectoryName(Path.GetFullPath(policy)) is { } place ? place
             : Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } config ? config : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"), "coding-opus");
         return new() { Home = Path.Combine(folder, "home"), AccountHome = Path.Combine(folder, "opus-account") };
@@ -81,6 +81,7 @@ public partial class App : Application
         {
             if (leaving) return;
             if (transfer.State == TransferState.Failed) window!.Tell($"{transfer.Title}, de {transfer.Device}: {transfer.Error}", true);
+            else if (transfer.Copied) { window!.Tell($"{transfer.Did("chegou", "chegaram")} de {transfer.Device}. É só colar.", "copy", "Good"); Machine.Call(false); }
             else if (transfer.State == TransferState.Done)
             {
                 window!.Tell($"{transfer.Did("chegou", "chegaram")} de {transfer.Device}.", "arrow-down", "Good", "Mostrar", () => _ = Ui.Run(window, () => { Ui.Reveal(transfer.Saved.FirstOrDefault() ?? node!.Settings.Folder); return Task.CompletedTask; }));

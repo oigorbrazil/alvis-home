@@ -46,7 +46,7 @@ public partial class App : Application
         if (!Directory.Exists(folder) && Directory.Exists(Path.Combine(user, ".coding-opus"))) folder = Path.Combine(user, ".coding-opus");
         if (Environment.GetEnvironmentVariable("ALVIS_HOME_TESTE") is { Length: > 0 } test && test.Split('|') is [var url, var key, var home]
             && Uri.TryCreate(url, UriKind.Absolute, out var at) && at.Host == "127.0.0.1")
-            return new() { Home = Path.Combine(home, "home"), AccountHome = Path.Combine(home, "conta"), Service = new(url, key), Loopback = true };
+            return new() { Home = Path.Combine(home, "home"), AccountHome = Path.Combine(home, "conta"), Service = new(url, key), Loopback = true, Clipboard = new QuietClipboard(), Sound = new QuietSound() };
         return new() { Home = Path.Combine(folder, "home"), AccountHome = Path.Combine(folder, "opus-account") };
     }
 
@@ -63,6 +63,8 @@ public partial class App : Application
         {
             if (leaving) return;
             if (transfer.State == TransferState.Failed) window!.Tell($"{transfer.Title}, de {transfer.Device}: {transfer.Error}", true);
+            else if (transfer.Copied && window!.IsActive) window.Tell($"{transfer.Did("chegou", "chegaram")} de {transfer.Device}. É só colar.", "copy", "Good");
+            else if (transfer.Copied) tray?.ShowBalloonTip(5000, "Pronto para colar", $"{transfer.Did("chegou", "chegaram")} de {transfer.Device}.", Forms.ToolTipIcon.None);
             else if (transfer.State == TransferState.Done && window!.IsActive) window.Tell($"{transfer.Did("chegou", "chegaram")} de {transfer.Device}.", "arrow-down", "Good", "Mostrar", () => _ = Ui.Run(window, () => { Ui.Reveal(transfer.Saved.FirstOrDefault() ?? node!.Settings.Folder); return Task.CompletedTask; }));
             else if (transfer.State == TransferState.Done) tray?.ShowBalloonTip(5000, "Arquivos recebidos", $"{transfer.Did("chegou", "chegaram")} de {transfer.Device}.", Forms.ToolTipIcon.None);
         });

@@ -16,7 +16,7 @@ sealed class ViewerWindow : FrameWindow
     readonly Image image = new() { Focusable = true, FocusVisualStyle = null, Stretch = Stretch.Uniform, SnapsToDevicePixels = true };
     readonly ScrollViewer view = new() { Background = Brushes.Black, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
     readonly Grid stage = new() { Background = Brushes.Black }; readonly ContentControl cover = new() { Focusable = false }; readonly ContentControl light = new() { Focusable = false };
-    readonly TextBlock status = Muted("", 12.5).OneLine(); readonly Border tools; readonly Button send, monitor, shoot, wide, leaveWide; readonly CheckBox hands; readonly TextBlock tip = Muted("", 12.5);
+    readonly TextBlock status = Muted("", 12.5).OneLine(); readonly Border tools; readonly Button send, monitor, sound, shoot, wide, leaveWide; readonly TextBlock tip = Muted("", 12.5);
     readonly ComboBox quality, zoom, pace; readonly Canvas over = new() { IsHitTestVisible = false, ClipToBounds = true }; readonly Image ghost = new() { Visibility = Visibility.Collapsed, Stretch = Stretch.Fill }; readonly HashSet<int> held = [];
     CancellationTokenSource stop = new(); Viewing? viewing; WriteableBitmap? canvas; int count = 1, place; bool closed, kept; long saved; WindowState before; Point? hand; PointerShape? drawn; readonly System.Windows.Threading.DispatcherTimer settle;
     internal Viewing? Viewing => viewing;
@@ -37,18 +37,19 @@ sealed class ViewerWindow : FrameWindow
         pace = Choice("Quadros por segundo", [.. FrameRequest.Choices.Select(f => f == 0 ? "FPS automático" : $"{f} fps")], Array.IndexOf(FrameRequest.Choices, node.Settings.Fps), i => { node.Settings.Fps = FrameRequest.Choices[i]; if (viewing is PcViewing pc) pc.Limit = FrameRequest.Choices[i]; }, 134);
         zoom = Choice("Tamanho da imagem", ["Ajustar", "100%", "150%", "200%"], 0, _ => Fit(), 96);
         monitor = Button("Monitor", () => { if (viewing is PcViewing pc) { pc.Monitor = (byte)((pc.Monitor + 1) % count); } }, false, "monitor");
-        hands = Switch("Mouse e teclado", false, on => { if (on) image.Focus(); else Release(); Words(); }, Label("Mouse e teclado", 13));
+        sound = IconButton("sound", "Som", () => { bool on = !node.Settings.Sound; node.Settings.Sound = on; if (viewing is PcViewing pc) pc.Sound = on; Words(); image.Focus(); }, 34, 17);
         send = IconButton("send", "Enviar arquivos", () => _ = Run(this, () => home.PickFiles(device, this)), 34, 16);
         shoot = IconButton("image", "Salvar imagem", Shoot, 34, 17);
         wide = IconButton("fit", "Tela cheia (F11)", Wide, 34, 17);
         var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        foreach (FrameworkElement one in new FrameworkElement[] { quality, pace, zoom, monitor, hands, tip }) left.Children.Add(one.At(0, 3, 10, 3));
-        hands.Margin = new(4, 3, 12, 3);
-        tools = new Border { Padding = new(12, 5, 8, 5), BorderThickness = new(0, 0, 0, 1), Child = Between(null, left, Across(send, shoot, wide)) }.Tone(Border.BackgroundProperty, "Pane").Tone(Border.BorderBrushProperty, "Edge");
+        foreach (FrameworkElement one in new FrameworkElement[] { quality, pace, zoom, monitor, tip }) left.Children.Add(one.At(0, 3, 10, 3));
+        tools = new Border { Padding = new(12, 5, 8, 5), BorderThickness = new(0, 0, 0, 1), Child = Between(null, left, Across(sound, send, shoot, wide)) }.Tone(Border.BackgroundProperty, "Pane").Tone(Border.BorderBrushProperty, "Edge");
         leaveWide = Button("Sair da tela cheia · F11", Wide); leaveWide.HorizontalAlignment = HorizontalAlignment.Right; leaveWide.VerticalAlignment = VerticalAlignment.Top; leaveWide.Margin = new(14); leaveWide.Opacity = .85; leaveWide.Visibility = Visibility.Collapsed; leaveWide.Focusable = false;
 
         over.Children.Add(ghost); RenderOptions.SetBitmapScalingMode(ghost, BitmapScalingMode.HighQuality);
         view.Content = new Grid { Children = { image, over } }; stage.Children.Add(view); stage.Children.Add(cover); stage.Children.Add(leaveWide);
+        // Depois de uma escolha na barra, o teclado volta para o outro aparelho.
+        foreach (var one in new[] { quality, pace, zoom }) one.DropDownClosed += (_, _) => image.Focus();
         Page.Content = new DockPanel { Children = { tools.Docked(Dock.Top), stage } };
         image.Named("Tela de " + device.Name);
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
@@ -80,7 +81,7 @@ sealed class ViewerWindow : FrameWindow
         settle = new(TimeSpan.FromMilliseconds(300), System.Windows.Threading.DispatcherPriority.Input, (_, _) => { settle!.Stop(); hand = null; Ghost(); }, Dispatcher); settle.Stop();
         view.PreviewMouseWheel += (_, e) => { if (Hands) e.Handled = Point(8, e, e.Delta); };
         image.PreviewKeyDown += (_, e) => Press(e, true); image.PreviewKeyUp += (_, e) => Press(e, false);
-        image.LostKeyboardFocus += (_, _) => Release(); Deactivated += (_, _) => Release();
+        image.GotKeyboardFocus += (_, _) => Guard(); image.LostKeyboardFocus += (_, _) => Release(); Activated += (_, _) => Guard(); Deactivated += (_, _) => Release();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { e.Handled = true; if (!e.IsRepeat) Wide(); } else if (e.Key == Key.Escape && !Hands && WindowStyle == WindowStyle.None) { e.Handled = true; Wide(); } };
 
         node.Changed += Later; node.Settings.Changed += Later;
@@ -88,7 +89,8 @@ sealed class ViewerWindow : FrameWindow
         Words();
     }
 
-    bool Hands => hands.IsChecked == true && viewing?.Rights.Control == true && canvas is not null && cover.Content is null;
+    bool Hands => viewing?.Rights.Control == true && canvas is not null && cover.Content is null;
+    void Said(string text) => Dispatcher.BeginInvoke(() => { if (!closed) Tell(text); });
     void Later() => Dispatcher.BeginInvoke(Words);
     void Pointed() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, Ghost);
 
@@ -104,11 +106,11 @@ sealed class ViewerWindow : FrameWindow
             var open = await node.View(device, step => Dispatcher.BeginInvoke(() => { if (!closed && viewing is null && stop == mine) { int cut = step.IndexOf(". ", StringComparison.Ordinal); Cover(cut < 0 ? step : step[..cut], cut < 0 ? "" : step[(cut + 2)..], Button("Cancelar", Close)); } }), stop.Token);
             if (closed) { await open.DisposeAsync(); return; }
             viewing = open; open.Changed += Later;
-            if (open is PcViewing pc) { pc.Pointed += Pointed; pc.Limit = node.Settings.Fps; if (quality.SelectedIndex > 0) pc.Quality = (Quality)quality.SelectedIndex; }
+            if (open is PcViewing pc) { pc.Pointed += Pointed; pc.Told += Said; pc.Limit = node.Settings.Fps; if (quality.SelectedIndex > 0) pc.Quality = (Quality)quality.SelectedIndex; }
             if (open is PhoneViewing) Cover("Agora, no celular", $"No menu do Alvis, entre em Sessões e toque em “Mostrar minha tela em {node.Listed}”. A imagem aparece aqui.", Button("Cancelar", Close));
             open.Show = Draw; Words();
             string why = await open.Ended;
-            open.Changed -= Later; viewing = null; Release(); hands.IsChecked = false;
+            open.Changed -= Later; viewing = null; Release();
             if (closed) return;
             if (canvas is not null) Save(canvas, true);
             Cover("A tela foi encerrada", why, Across(Button("Fechar", Close).At(right: 8), Button("Abrir de novo", () => _ = Connect(), true)));
@@ -190,9 +192,10 @@ sealed class ViewerWindow : FrameWindow
         monitor.Named($"Monitor {place + 1} de {count}. Ver o próximo");
         send.Visibility = pc ? Visibility.Visible : Visibility.Collapsed;
         bool may = viewing?.Rights.Control == true;
-        hands.Visibility = live && may ? Visibility.Visible : Visibility.Collapsed;
-        if (!may && hands.IsChecked == true) hands.IsChecked = false;
-        tip.Text = !live || !pc ? "" : !may ? "" : hands.IsChecked == true ? "Esc devolve o controle a este PC" : "";
+        tip.Text = live && pc && !may ? "Só a imagem e o som" : ""; tip.ToolTip = ($"Para usar o mouse e o teclado daqui, abra o Alvis Home em {device.Name} e libere em “O que pode fazer”, no menu do cartão deste aparelho.");
+        sound.Visibility = send.Visibility; string voice = node.Settings.Sound ? "Desligar o som" : "Ligar o som";
+        if (!Equals(sound.ToolTip, voice)) { sound.Content = Symbol(node.Settings.Sound ? "sound" : "mute", 17); sound.ToolTip = voice; sound.Named(voice); }
+        Guard();
         tip.Visibility = tip.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         shoot.IsEnabled = canvas is not null; zoom.IsEnabled = canvas is not null; wide.IsEnabled = live || WindowStyle == WindowStyle.None;
     }
@@ -290,7 +293,6 @@ sealed class ViewerWindow : FrameWindow
     {
         if (!Hands) return;
         var key = e.Key == Key.System ? e.SystemKey : e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key == Key.DeadCharProcessed ? e.DeadCharProcessedKey : e.Key;
-        if (key == Key.Escape) { Release(); hands.IsChecked = false; Words(); e.Handled = true; return; }
         if (key == Key.F11) return;
         int code = KeyInterop.VirtualKeyFromKey(key);
         if (code is < 8 or >= 255) return;
@@ -302,13 +304,29 @@ sealed class ViewerWindow : FrameWindow
     void Release()
     {
         if (image.IsMouseCaptured) image.ReleaseMouseCapture();
-        held.Clear();
-        if (hands.IsChecked == true) viewing?.Input([0]);
+        held.Clear(); viewing?.Input([0]); Guard();
     }
+
+    // ---- Teclas do Windows --------------------------------------------------------------------------------
+
+    KeyHook? hook; volatile bool grabs;
+    /// <summary>Com a tela em uso, as teclas que o Windows guardaria para si também vão para lá. Clicar fora devolve o teclado.</summary>
+    void Guard()
+    {
+        grabs = !closed && IsActive && Hands && image.IsKeyboardFocused;
+        if (grabs) hook ??= new(Taken); else { hook?.Dispose(); hook = null; }
+    }
+    internal bool Taken(int key, bool down)
+    {
+        if (viewing is not { } there || down && !grabs) return false;
+        there.Input([(byte)(down ? 9 : 10), (byte)key]);
+        return true;
+    }
+    internal bool Grabs => grabs && hook is { Working: true };
 
     protected override void OnClosed(EventArgs e)
     {
-        closed = true; stop.Cancel(); node.Changed -= Later; node.Settings.Changed -= Later;
+        closed = true; Guard(); stop.Cancel(); node.Changed -= Later; node.Settings.Changed -= Later;
         if (canvas is not null) Save(canvas, true);
         if (viewing is { } open) _ = open.DisposeAsync().AsTask();
         base.OnClosed(e);

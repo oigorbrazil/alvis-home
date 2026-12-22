@@ -10,7 +10,7 @@ namespace AlvisHome;
 /// <summary>Os tipos de registro que passam em uma conexão.</summary>
 static class Say
 {
-    internal const byte Next = 1, Input = 2, Frame = 3, Info = 4, End = 5, Begin = 6, Ready = 7, File = 8, Data = 9, Close = 10, Ack = 11, Saved = 12, Pointer = 13;
+    internal const byte Next = 1, Input = 2, Frame = 3, Info = 4, End = 5, Begin = 6, Ready = 7, File = 8, Data = 9, Close = 10, Ack = 11, Saved = 12, Pointer = 13, Clip = 14, Sound = 15;
 
     internal static Task Json(this ILink link, byte kind, JsonObject data) => link.Send(kind, Encoding.UTF8.GetBytes(data.ToJsonString()));
     internal static JsonObject Object(byte[] body)
@@ -55,6 +55,8 @@ public sealed class Transfer(string deviceId, string device, bool outgoing, stri
     public string Step { get; internal set; } = "";
     public TransferState State { get; private set; }
     public string Error { get; private set; } = "";
+    /// <summary>O que chegou está na área de transferência deste PC, pronto para colar.</summary>
+    public bool Copied { get; internal set; }
     /// <summary>O que foi gravado neste PC.</summary>
     public string[] Saved { get; internal set; } = [];
     public DateTimeOffset Started { get; } = DateTimeOffset.Now;
@@ -88,7 +90,8 @@ public sealed class Transfer(string deviceId, string device, bool outgoing, stri
     }
 }
 
-sealed record Item(string Local, string Path, long Size, DateTime Written);
+/// <summary>Um arquivo a enviar. O que foi copiado, como um texto, vem pronto em <see cref="Data"/> e nunca passa pelo disco daqui.</summary>
+sealed record Item(string Local, string Path, long Size, DateTime Written, byte[]? Data = null);
 
 static class FileSender
 {
@@ -128,7 +131,7 @@ static class FileSender
         return ([.. files], [.. folders]);
     }
 
-    internal static async Task Send(ILink link, Item[] files, string[] folders, Transfer transfer)
+    internal static async Task Send(ILink link, Item[] files, string[] folders, Transfer transfer, bool copy = false)
     {
         using var over = CancellationTokenSource.CreateLinkedTokenSource(transfer.Stop);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -168,6 +171,8 @@ static class FileSender
         {
             await link.Json(Say.Begin, new JsonObject
             {
+                // Quem recebe põe na área de transferência. As versões até a 1.3 só guardam o arquivo.
+                ["copy"] = copy, ["loose"] = files is [{ Data: not null }],
                 ["files"] = new JsonArray([.. files.Select(f => (JsonNode)new JsonObject { ["p"] = f.Path, ["s"] = f.Size, ["t"] = new DateTimeOffset(f.Written).ToUnixTimeMilliseconds() })]),
                 ["folders"] = Json.List(folders),
             });
@@ -183,7 +188,7 @@ static class FileSender
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 try
                 {
-                    await using var source = new FileStream(file.Local, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan | FileOptions.Asynchronous);
+                    await using Stream source = file.Data is { } copied ? new MemoryStream(copied) : new FileStream(file.Local, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan | FileOptions.Asynchronous);
                     for (long left = file.Size; left > 0;)
                     {
                         int read = await source.ReadAsync(block.AsMemory(0, (int)Math.Min(left, block.Length)), over.Token);
@@ -253,7 +258,9 @@ static class FileReceiver
         }
     }
 
-    internal static async Task Receive(ILink link, string folder, Transfer transfer)
+    static Clip? Loose(byte[] data, string name) => Clip.IsPng(data) ? new(Image: data) : name.EndsWith(".txt") ? new(Encoding.UTF8.GetString(data)) : null;
+
+    internal static async Task Receive(ILink link, string folder, Transfer transfer, IClipboard board)
     {
         using var over = CancellationTokenSource.CreateLinkedTokenSource(transfer.Stop);
         string staging = "";
@@ -319,6 +326,9 @@ static class FileReceiver
             }
             over.Token.ThrowIfCancellationRequested();
             var saved = new List<string>();
+            // Um texto ou uma imagem copiados vão direto para a área de transferência, sem virar arquivo aqui.
+            if (about.Flag("copy") && about.Flag("loose") && files is [{ Size: > 0 and <= ClipFlow.Largest } only] && Loose(await File.ReadAllBytesAsync(Path.Combine(staging, only.Path), over.Token), only.Path) is { } clip && board.Write(clip))
+                (transfer.Copied, tops) = (true, []);
             foreach (var top in tops)
             {
                 string from = Path.Combine(staging, top); bool directory = System.IO.Directory.Exists(from);
@@ -330,11 +340,12 @@ static class FileReceiver
                 }
             }
             transfer.Saved = [.. saved];
+            if (about.Flag("copy") && saved.Count > 0) transfer.Copied = board.Write(new(Files: transfer.Saved));
             await link.Send(Say.Saved);
         }
         catch (OperationCanceledException) { await link.Bye("O outro aparelho cancelou o recebimento."); throw; }
         catch (UnauthorizedAccessException) { const string why = Here.System + " não deixou gravar na pasta de destino."; await link.Bye(why); throw new IOException(why); }
         catch (Exception e) when (e is IOException or OverflowException) { await link.Bye(e is IOException ? e.Message : "A lista de arquivos não é válida."); throw; }
-        finally { if (transfer.Saved.Length == 0) await link.Drain(); if (staging != "") try { System.IO.Directory.Delete(staging, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        finally { if (transfer.Saved.Length == 0 && !transfer.Copied) await link.Drain(); if (staging != "") try { System.IO.Directory.Delete(staging, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 }

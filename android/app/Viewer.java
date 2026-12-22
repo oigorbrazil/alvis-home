@@ -14,7 +14,7 @@ public class Viewer extends Page {
     private Device device; private Stage stage; private FrameLayout screen; private LinearLayout bar, keys; private FrameLayout cover; private TextView about, coverTitle, coverText; private LinearLayout coverButtons;
     private ImageView hands, board;
     private volatile Viewing viewing; private Stop stop = new Stop();
-    private volatile int count = 1, place; private boolean control, kept, gone; private int quality, pace;
+    private volatile int count = 1, place; private boolean control, kept, gone, offered, sound = true; private Speaker speaker; private int quality, pace;
     private final Set<Integer> held = new LinkedHashSet<>(); private final Map<Integer, TextView> sticky = new HashMap<>();
     private final Runnable away = () -> { if (viewing != null) { finishWith("A tela foi fechada porque você saiu do app."); } };
 
@@ -28,6 +28,7 @@ public class Viewer extends Page {
         if (device == null) { finish(); return; }
         setTitle(device.name);
         String chosen = App.home.setting("fps", ""); for (int one : Viewing.PACES) if (String.valueOf(one).equals(chosen)) pace = one;
+        sound = !App.home.setting("sound", "").equals("0");
         build(); connect();
     }
 
@@ -85,13 +86,14 @@ public class Viewer extends Page {
     private void connect() {
         cover("Conectando…", "", ui.button("Cancelar", false, this::finish));
         if (!App.home.trusts(device)) { trusted(device, this::connect); onClose(this::finish); return; }
-        Stop mine = stop = new Stop(); kept = false; count = 1;
+        Stop mine = stop = new Stop(); kept = offered = false; count = 1;
         Viewing.Screen show = new Viewing.Screen() {
             @Override public void show(Viewing.Frame frame) {
                 if (!stage.show(frame)) { Viewing on = viewing; if (on != null) on.refresh(); return; }
                 if (frame.count != count || frame.monitor != place) { count = frame.count; place = frame.monitor; runOnUiThread(Viewer.this::words); }
                 if (!kept) { kept = true; runOnUiThread(() -> { if (viewing != null) { cover.setVisibility(View.GONE); words(); } }); App.later(() -> keep(), 1500); }
             }
+            @Override public void hear(short[] piece) { Speaker on = speaker; if (on != null) on.play(piece); }
             @Override public void changed() { runOnUiThread(Viewer.this::words); }
             @Override public void ended(String reason) { runOnUiThread(() -> { if (stop == mine && !gone && !reason.isEmpty()) { viewing = null; over(reason); } }); }
         };
@@ -100,17 +102,18 @@ public class Viewer extends Page {
                 if (stop != mine || viewing != null || gone) return;
                 int cut = step.indexOf(". "); cover(cut < 0 ? step : step.substring(0, cut), cut < 0 ? "" : step.substring(cut + 2), ui.button("Cancelar", false, this::finish));
             }), mine, show);
-            made.quality = quality; made.limit = pace; viewing = made;
+            made.quality = quality; made.limit = pace; viewing = made; speaker = new Speaker(made.direct()); made.sound(sound);
             return made;
-        }, made -> { if (gone || stop != mine) { made.end(); return; } words(); }, e -> { if (!gone && stop == mine) over(e instanceof Stop.Stopped ? "A conexão foi cancelada." : why(e)); });
+        }, made -> { if (gone || stop != mine) { silence(); made.end(); return; } words(); }, e -> { if (!gone && stop == mine) over(e instanceof Stop.Stopped ? "A conexão foi cancelada." : why(e)); });
     }
 
     private void over(String reason) {
-        control(false); keep();
+        control(false); keep(); silence();
         cover("A tela foi encerrada", reason, ui.button("Fechar", false, this::finish), ui.button("Conectar de novo", true, this::connect));
     }
 
     private void finishWith(String reason) { Viewing on = viewing; control(false); keep(); viewing = null; stop = new Stop(); if (on != null) on.end(); over(reason); }
+    private void silence() { Speaker on = speaker; speaker = null; if (on != null) on.close(); }
 
     private void keep() { if (stage == null || stage.empty()) return; App.work(() -> { byte[] small = stage.small(); if (small != null) App.vault.picture(device.id, small); return true; }, done -> { }, e -> { }); }
 
@@ -118,7 +121,7 @@ public class Viewer extends Page {
     @Override protected void onStop() { super.onStop(); release(); if (!isFinishing()) root.postDelayed(away, 30_000); }
     @Override protected void onDestroy() {
         super.onDestroy(); gone = true; root.removeCallbacks(away); stop.ask();
-        Viewing on = viewing; viewing = null;
+        Viewing on = viewing; viewing = null; silence();
         if (on != null) { on.release(); keep(); on.end(); }
     }
 
@@ -127,6 +130,8 @@ public class Viewer extends Page {
     private void words() {
         Viewing on = viewing; boolean live = on != null && cover.getVisibility() != View.VISIBLE, may = live && on.control;
         if (control && !may) control(false);
+        // O PC liberou o mouse e o teclado: eles já começam ligados. O botão deixa só mover a imagem.
+        if (may && !offered) { offered = true; control(true); return; }
         about.setText(!live ? "Alvis Home" : (control ? "Controlando" : on.direct() ? "Conexão direta" : "Pela internet") + (count > 1 ? " · monitor " + (place + 1) : ""));
         hands.setVisibility(live ? View.VISIBLE : View.GONE); hands.setAlpha(may ? 1 : .5f); ui.icon(hands, "mouse", control ? ui.good : ui.ink); hands.setSelected(control);
         hands.setContentDescription(control ? "Parar de usar mouse e teclado" : "Usar mouse e teclado");
@@ -157,6 +162,7 @@ public class Viewer extends Page {
             for (int i = 0; count > 1 && i < count; i++) { int one = i; option(sheet, one == place ? "check" : "blank", "Monitor " + (one + 1), "", ui.ink, () -> { close(); on.monitor = one; on.refresh(); stage.whole(); }); }
             option(sheet, "image", "Qualidade", QUALITY[quality], ui.ink, this::quality);
             option(sheet, "play", "Quadros por segundo", pace(pace) + (on.fps >= 1 ? " · agora em " + Math.round(on.fps) : ""), ui.ink, this::pace);
+            option(sheet, sound ? "sound" : "mute", "Som", sound ? "Ligado" : "Desligado", ui.ink, () -> { close(); sound = !sound; App.home.set("sound", sound ? "1" : "0"); on.sound(sound); });
             option(sheet, "chevron-up", "Esconder a barra", control ? "O botão Voltar do celular traz a barra de novo" : "Toque na imagem para trazer a barra de novo", ui.ink, () -> { close(); bars(false); });
         }
         option(sheet, "send", "Enviar arquivos…", "", ui.ink, () -> { close(); trusted(device, () -> {

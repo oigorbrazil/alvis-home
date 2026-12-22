@@ -20,6 +20,8 @@ public sealed class NodeOptions
     public Service Service { get; init; } = Service.Official();
     public IScreenSource Screen { get; init; } = new DesktopScreen();
     public Action<int, int, int, int> Emit { get; init; } = RemoteInput.Deliver;
+    public IClipboard Clipboard { get; init; } = new SystemClipboard();
+    public ISound Sound { get; init; } = new SystemSound();
     /// <summary>No Mac, a pessoa precisa liberar nos Ajustes do sistema a leitura da tela e o uso do mouse.</summary>
     public Func<bool> MayShow { get; init; } = () => DesktopScreen.MayShow;
     public Func<bool> MayControl { get; init; } = () => DesktopScreen.MayControl;
@@ -406,7 +408,7 @@ public sealed class HomeNode : IAsyncDisposable
         try
         {
             var (link, rights) = await Open(device, "screen", step ?? (_ => { }), stop);
-            var viewing = new PcViewing(device, link, rights);
+            var viewing = new PcViewing(device, link, rights, options.Clipboard, options.Sound, paths => Send(device, paths, true)) { Sound = Settings.Sound };
             _ = Log(viewing);
             return viewing;
         }
@@ -423,20 +425,36 @@ public sealed class HomeNode : IAsyncDisposable
     }
 
     /// <summary>Envia arquivos e pastas. O andamento fica na transferência devolvida.</summary>
-    public Transfer Send(Device device, string[] paths)
+    public Transfer Send(Device device, string[] paths, bool copy = false)
     {
         string title = paths.Length == 1 ? Path.GetFileName(paths[0].TrimEnd('\\', '/')) : $"{paths.Length} itens";
         var transfer = Add(new(device.Id, device.Name, true, title) { Many = paths.Length > 1 });
+        Go(device, transfer, () => FileSender.Gather(paths), copy);
+        return transfer;
+    }
+
+    /// <summary>Põe na área de transferência do outro aparelho o que foi copiado neste, sem abrir a tela dele.</summary>
+    public Transfer SendCopied(Device device)
+    {
+        var clip = options.Clipboard.Read();
+        if (clip is null || clip.Empty) throw new IOException("Não há nada copiado. Copie um texto, uma imagem ou arquivos e tente de novo.");
+        if (clip.Files is { } paths) return Send(device, paths, true);
+        string name = clip.Image is null ? "Texto copiado.txt" : "Imagem copiada.png"; var data = clip.Image ?? System.Text.Encoding.UTF8.GetBytes(clip.Text.ReplaceLineEndings("\n"));
+        if (data.Length > ClipFlow.Largest) throw new IOException("O que você copiou é grande demais. Salve em um arquivo e envie o arquivo.");
+        var transfer = Add(new(device.Id, device.Name, true, name));
+        Go(device, transfer, () => ([new("", name, data.Length, DateTime.UtcNow, data)], []), true);
+        return transfer;
+    }
+
+    void Go(Device device, Transfer transfer, Func<(Item[], string[])> gather, bool copy) =>
         _ = Task.Run(() => Carry(transfer, async () =>
         {
             transfer.Say("Preparando…");
-            var (files, folders) = FileSender.Gather(paths);
+            var (files, folders) = gather();
             (transfer.Count, transfer.Total) = (files.Length, files.Sum(f => f.Size));
             var (link, _) = await Open(device, "files", transfer.Say, transfer.Stop);
-            await using (link) { transfer.Direct = link.Direct; await FileSender.Send(link, files, folders, transfer); }
+            await using (link) { transfer.Direct = link.Direct; await FileSender.Send(link, files, folders, transfer, copy); }
         }));
-        return transfer;
-    }
 
     Transfer Add(Transfer transfer)
     {
@@ -539,11 +557,11 @@ public sealed class HomeNode : IAsyncDisposable
                 {
                     var transfer = Add(new(device.Id, device.Name, false, "Arquivos") { Direct = link.Direct });
                     using var tied = stop.Token.Register(transfer.Cancel);
-                    await Carry(transfer, () => { _ = swept.Value; return FileReceiver.Receive(link, Settings.Folder, transfer); });
+                    await Carry(transfer, () => { _ = swept.Value; return FileReceiver.Receive(link, Settings.Folder, transfer, options.Clipboard); });
                 }
                 return;
             }
-            var show = new Showing(device, link, Real(rights), options.Screen, options.Emit);
+            var show = new Showing(device, link, Real(rights), options.Screen, options.Emit, options.Clipboard, options.Sound);
             try
             {
                 // O aviso vem antes de qualquer leitura da tela.

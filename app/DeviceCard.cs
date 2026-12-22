@@ -151,6 +151,7 @@ sealed class DeviceCard : Grid
         {
             Add("Enviar arquivos…", "file", () => window.PickFiles(Device));
             Add("Enviar uma pasta…", "folder", () => window.PickFolder(Device));
+            Add("Enviar o que copiei", "copy", () => window.SendCopied(Device));
         }
         menu.Items.Add(new Separator());
         Add(Starred ? "Tirar dos favoritos" : "Pôr nos favoritos", "star", () => { node.Settings.Star(Device.Id, !Starred); return Task.CompletedTask; });

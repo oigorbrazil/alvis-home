@@ -152,6 +152,14 @@ static class AndroidTests
         await Check.Until(() => pc.Node.Shown.Length == 0, "fim no PC");
     }
 
+    static async Task Som() { foreach (var relay in new[] { false, true }) {
+        var (service, pc, phone) = await Pair(); using var _ = service; await using var __ = pc; await using var ___ = phone;
+        if (relay) phone.Say("relay"); phone.Say("view", "ESTÚDIO"); await phone.Next("open"); await Task.Delay(300); Check.Same(0, pc.Sound.Ears, "só quando o celular pede");
+        phone.Say("sound", "1"); await Check.Until(() => pc.Sound.Ears == 1, "ouvindo"); var playing = pc.Sound.Tone(440, 1600);
+        var got = await phone.Next("sound"); Check.That((int)got["hertz"]! is > 425 and < 455 && (int)got["peak"]! is > 15000 and < 18500, "a mesma nota e o mesmo volume: " + got.ToJsonString());
+        await playing; phone.Say("sound", "0"); await Check.Until(() => pc.Sound.Ears == 0, "desligado");
+    } }
+
     static async Task PelaInternet()
     {
         var (service, pc, phone) = await Pair(); using var _ = service; await using var __ = pc; await using var ___ = phone;

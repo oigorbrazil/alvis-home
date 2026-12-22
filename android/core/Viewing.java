@@ -23,6 +23,8 @@ final class Viewing {
     interface Screen {
         /** O próximo quadro só é entregue depois que este termina. */
         void show(Frame frame);
+        /** Um pedaço do som do PC, pronto para tocar. */
+        void hear(short[] sound);
         /** Mudou a permissão ou a velocidade. */
         void changed();
         /** O motivo do fim. Vazio quando foi a própria pessoa. */
@@ -41,6 +43,7 @@ final class Viewing {
     static final int ONLINE = 15;
     volatile int quality, monitor, limit;
     volatile double fps;
+    private volatile boolean sound;
     private volatile boolean whole = true;
 
     Viewing(Device device, Link link, JSONObject rights, Screen screen) {
@@ -51,6 +54,12 @@ final class Viewing {
     boolean direct() { return link.direct(); }
     /** Pede a imagem inteira no próximo quadro. */
     void refresh() { whole = true; }
+    /** Liga ou desliga o som do PC neste celular. As versões até a 1.3 não o mandam. */
+    void sound(boolean on) {
+        if (sound == on) return;
+        sound = on;
+        new Thread(() -> { try { link.send(Link.SOUND, new byte[] {0, (byte) (on ? 1 : 0)}); } catch (IOException ignored) { } }, "alvis-som").start();
+    }
     void start() { new Thread(this::run, "alvis-tela").start(); }
     /** Pode ser chamado da interface: o aviso de saída vai por fora. */
     void end() { new Thread(stop::ask, "alvis-fim").start(); }
@@ -94,11 +103,12 @@ final class Viewing {
         try {
             // Dois pedidos abertos: enquanto um quadro viaja, o próximo já é preparado.
             ask(); ask();
-            long since = System.nanoTime(); int frames = 0;
+            long since = System.nanoTime(); int frames = 0; Sound decoder = new Sound();
             while (true) {
                 Link.Record found = link.receive(15_000);
                 if (found.kind == Link.END) { reason = found.reason("O outro PC encerrou."); break; }
                 if (found.kind == Link.INFO) { control = Json.flag(found.object(), "control"); screen.changed(); continue; }
+                if (found.kind == Link.SOUND) { if (sound) screen.hear(decoder.open(found.body)); continue; }
                 if (found.kind != Link.FRAME) continue;
                 Frame frame = new Frame(found.body);
                 if (!frame.empty) frames++;

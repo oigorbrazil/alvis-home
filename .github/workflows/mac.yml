@@ -39,7 +39,7 @@ jobs:
         timeout-minutes: 4
         run: |
           mkdir -p partes
-          for part in Account Crypto File. Home. Phone Screen.; do (./testes/AlvisHome.Tests $part > partes/$part.txt 2>&1 || touch partes/falhou) & done
+          for part in Account Clip. Crypto File. Home. Phone Screen. Sound.; do (./testes/AlvisHome.Tests $part > partes/$part.txt 2>&1 || touch partes/falhou) & done
           for i in $(seq 20); do sleep 10; [ -z "$(jobs -r)" ] && break; done; cat partes/*.txt; [ -z "$(jobs -r)" ]
           # Os que mexem no mouse e na tela rodam sozinhos.
           ./testes/AlvisHome.Tests System

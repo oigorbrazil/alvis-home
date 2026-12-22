@@ -20,6 +20,14 @@ Na página de [versões](https://github.com/oigorbrazil/alvis-home/releases/late
 2. Instale também no outro aparelho e entre com a mesma conta. Para outro PC, o botão **+** salva uma cópia.
 3. Clique no cartão do outro aparelho. Na primeira vez, confirme lá o que este aparelho pode fazer: ver a tela, enviar arquivos, usar mouse e teclado.
 
+Ao abrir a tela, o mouse e o teclado já funcionam lá, se o outro aparelho liberou. Clique na imagem e tudo o que você digitar vai para ele, inclusive Alt+Tab, a tecla Windows e Esc. Clicar fora da imagem devolve o teclado. Neste PC ficam só Ctrl+Alt+Del, Windows+L e F11, que é a tela cheia.
+
+**Copiar e colar** funciona entre os dois enquanto a tela está aberta, com texto e imagens, nos dois sentidos. Arquivos copiados aqui são enviados e colados lá quando você manda colar. Sem abrir a tela, use **Enviar o que copiei** no menu **⋯** do cartão. Depois é só colar no outro aparelho.
+
+**O som** do outro aparelho toca aqui. O botão do alto-falante, na barra da tela, desliga. O microfone nunca é usado.
+
+Copiar, colar e o som pedem a versão 1.4 ou mais nova nos dois lados.
+
 Para enviar arquivos, solte-os no cartão. Eles chegam em `Downloads\Alvis Home`, ou na pasta escolhida em Configurações.
 
 Na janela da tela, ao lado da qualidade, escolha os quadros por segundo: automático, 15, 30, 60 ou 120. Na rede local, o automático vai até 60. O cursor do outro aparelho aparece por cima da imagem, em tamanho fácil de ver, e o deste vira um ponto discreto. Quando você usa o mouse de lá, só o cursor de lá aparece. Para tudo isso, os dois lados precisam da versão 1.3 ou mais nova.
@@ -28,9 +36,10 @@ O Windows e o Mac podem perguntar se o Alvis Home usa a rede local. Com **Permit
 
 ### No celular Android
 
-Instale `AlvisHome.apk` e entre com a mesma conta. No celular você vê o painel, abre a tela dos PCs, usa mouse e teclado se o PC liberar e envia arquivos, também pelo **Compartilhar** de outros apps.
+Instale `AlvisHome.apk` e entre com a mesma conta. No celular você vê o painel, abre a tela dos PCs com som, usa mouse e teclado se o PC liberar e envia arquivos, também pelo **Compartilhar** de outros apps.
 
-- O menu **⋮** da tela tem a qualidade e os quadros por segundo.
+- O menu **⋮** da tela tem a qualidade, os quadros por segundo e o som. O botão do mouse alterna entre controlar o PC e só mover a imagem.
+- Copiar e colar entre o celular e os outros aparelhos ainda não existe.
 - Toque clica, segurar é o botão direito, arrastar arrasta. Dois dedos rolam ou aproximam.
 - Os PCs precisam da versão atual do `AlvisHome.exe`. Uma cópia antiga não reconhece o celular.
 - O caminho contrário, ver a tela do celular no PC, usa o app Alvis: abra o cartão do celular no PC e, no menu do app Alvis, entre em **Sessões** e toque em **Mostrar minha tela em NOME · Home**.
@@ -51,7 +60,8 @@ Sem o Terminal:
 Depois de instalar, entre com a mesma conta. Já dá para ver os outros aparelhos e trocar arquivos. Para os outros verem a tela do Mac, libere **Gravação de Tela**. Para usarem o mouse e o teclado dele, libere **Acessibilidade**. O app leva você ao ajuste certo, em **Configurações → Permissões do macOS**.
 
 - Depois de atualizar o app, o macOS pode exigir essas duas permissões de novo. Remova o Alvis Home da lista com o botão **−** e libere outra vez.
-- Ao controlar um PC pelo Mac, **Command** faz o papel do Ctrl, e **Control**, o do Ctrl da direita. Ao controlar o Mac, o Ctrl do PC vira Command.
+- Ao controlar um PC pelo Mac, **Command** faz o papel do Ctrl, e **Control**, o do Ctrl da direita. Ao controlar o Mac, o Ctrl do PC vira Command. **⌘Tab** vira Alt+Tab e **⌘Espaço** abre o Iniciar do PC; para isso, este Mac também precisa da permissão de **Acessibilidade**. A tela cheia é **⌃⌘F**.
+- Versões novas do macOS podem perguntar se o Alvis Home pode colar de outros apps. Sem essa permissão, copiar e colar não funciona.
 - Ao fechar a janela, o app continua na barra de menus. Para sair de vez, use ⌘Q.
 
 ## Segurança

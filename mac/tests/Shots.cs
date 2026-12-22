@@ -102,10 +102,10 @@ static class Shots
         Click(home, "ESTÚDIO. ");
         await Check.Until(() => home.Viewers.Length == 1, "janela da tela"); var viewer = home.Viewers[0]; await Sees(viewer, "Confirme em ESTÚDIO"); await Shot(viewer, "06-esperando");
         await Sees(studio, "Liberar MacBook da Ana?"); await Shot(studio, "07-pedido");
-        Click(studio, "Usar mouse e teclado"); Click(studio, "Liberar");
+        Click(studio, "Liberar");
         await Check.Until(() => viewer.Shown is not null, "imagem do outro aparelho"); await Sees(viewer, "Direto na rede"); await Task.Delay(1200);
         await Shot(viewer, "08-vendo"); await Shot(HostBar.Open!, "09-aviso");
-        Check.That(b.Node.Grants.All.Single().Rights == new Rights(true, true, true), "permissões escolhidas");
+        Check.That(b.Node.Grants.All.Single().Rights == new Rights(true, true, true), "tudo já vem liberado"); Check.That(!Words(viewer).Contains("Mouse e teclado"), "sem o botão antigo");
         // Cursor do outro aparelho e quadros por segundo -------------------------------------------------------
         b.Screen.Spot = new(true, 960, 540, 100); await Check.Until(() => viewer.Ghosted.IsVisible, "o cursor de lá aparece"); await Calm(200);
         Check.That(Math.Abs(Canvas.GetLeft(viewer.Ghosted) + viewer.Ghosted.Width / 32 - viewer.Screen.Bounds.Width / 2) < 2 && viewer.Ghosted.Width >= 32, "no meio da imagem e em tamanho visível"); Check.That(viewer.Screen.Cursor is not null, "o daqui vira um ponto");
@@ -114,6 +114,9 @@ static class Shots
         b.Screen.Rolling = true; await Task.Delay(2600); double rate = ((PcViewing)viewer.Viewing!).Fps; Console.WriteLine($"  janela a {rate:0} quadros por segundo, tela inteira rolando");
         Check.That(rate > 8, "ritmo na janela"); await Shot(viewer, "08c-60fps"); b.Screen.Rolling = false; b.Screen.Step++; await Task.Delay(300);
         await Control(viewer, b);
+        Click(viewer, "Desligar o som"); Check.That(!a.Node.Settings.Sound && viewer.Viewing is PcViewing { Sound: false }, "som desligado"); await Shot(viewer, "08d-sem-som"); Click(viewer, "Ligar o som"); Check.That(a.Node.Settings.Sound, "e ligado");
+        b.Node.Grants.Change(a.Node.Id, new(true, true, false)); await Sees(viewer, "Só a imagem e o som"); await Shot(viewer, "08e-sem-controle");
+        b.Node.Grants.Change(a.Node.Id, new(true, true, true)); await Check.Until(() => !Words(viewer).Contains("Só a imagem"), "controle de volta");
         Click(viewer, "Monitor"); await Task.Delay(500);
         await Sees(studio, "MacBook da Ana está vendo esta tela"); await Shot(studio, "10-sendo-visto");
         Click(studio, "Parar"); await Sees(viewer, "A tela foi encerrada"); await Shot(viewer, "11-encerrada");
@@ -125,6 +128,7 @@ static class Shots
         // Arquivos ------------------------------------------------------------------------------------------
         var film = a.Make("Viagem para a praia.mp4", new byte[41_000_000]); var note = a.Make("notas.txt", [1, 2, 3]);
         await home.Send(a.See("ESTÚDIO"), [note]); await Sees(home, "notas.txt enviado");
+        a.Board.Write(new("um texto copiado")); await home.SendCopied(a.See("ESTÚDIO")); await Sees(home, "Texto copiado.txt enviado"); Check.Same("um texto copiado", b.Board.Read()!.Text, "pronto para colar lá");
         c.Answer = null; await home.Send(a.See("NOTEBOOK DA ANA"), [note]); await Sees(home, "não liberou o acesso");
         a.Node.ClearTransfers();
         _ = home.Send(a.See("ESTÚDIO"), [film, note]); await Check.Until(() => a.Node.Transfers.All(t => !t.Active), "envio");
@@ -165,7 +169,7 @@ static class Shots
     /// <summary>Mouse e teclado chegam ao outro aparelho nos códigos certos.</summary>
     static async Task Control(ViewerWindow viewer, Pc other)
     {
-        viewer.Activate(); Click(viewer, "Mouse e teclado"); await Sees(viewer, "Esc devolve o controle"); viewer.Screen.Focus(); other.Typed.Clear();
+        viewer.Activate(); viewer.Screen.Focus(); other.Typed.Clear();
         async Task Got(string what, params (int, int, int, int)[] want)
         {
             await Check.Until(() => other.Typed.Count >= want.Length, $"{what}: chegou {string.Join(" ", other.Typed)}", 5); await Task.Delay(60);
@@ -184,6 +188,6 @@ static class Shots
         Check.That(other.Typed.ToArray() is [(1, >= 958 and <= 962, >= 538 and <= 542, 0), (2, 0, 0, 0), .., (3, 0, 0, 0)], "clique no meio: " + string.Join(" ", other.Typed)); await Task.Delay(60); other.Typed.Clear();
         viewer.MouseWheel(middle, new(0, -1)); await Check.Until(() => other.Typed.Any(t => t.Op == 8), "roda"); Check.Same(-120, other.Typed.Last().Delta, "roda"); other.Typed.Clear();
         viewer.KeyPress(Key.W, RawInputModifiers.Meta, PhysicalKey.W, "w"); await Got("⌘W vai para lá", (9, 'W', 0, 0), (10, 'W', 0, 0));
-        Tap(Key.Escape, PhysicalKey.Escape, null); await Calm(100); Check.Same(0, other.Typed.Count, "Esc fica aqui"); await Check.Until(() => !Words(viewer).Contains("Esc devolve"), "controle de volta");
+        Tap(Key.Escape, PhysicalKey.Escape, null); await Got("Esc vai para lá", (9, 0x1B, 0, 0), (10, 0x1B, 0, 0));
     }
 }

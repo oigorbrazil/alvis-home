@@ -70,6 +70,11 @@ public final class Probe {
                                     boolean jpeg = f.data[12] == (byte) 0xFF && f.data[13] == (byte) 0xD8;
                                     tell("frame", f.whole, "jpeg", jpeg, "x", f.x, "y", f.y, "w", f.width, "h", f.height, "monitor", f.monitor, "count", f.count, "size", f.data.length);
                                 }
+                                int many, peak, crossings; short last;
+                                public void hear(short[] s) {
+                                    int before = many / 48000; for (int i = 0; i < s.length; i += 2) { peak = Math.max(peak, s[i]); if (last < 0 && s[i] >= 0) crossings++; last = s[i]; many++; }
+                                    if (many / 48000 != before) { tell("sound", many, "peak", peak, "hertz", crossings * 48000L / many); }
+                                }
                                 public void changed() { tell("changed", true, "control", open[0] != null && open[0].control); }
                                 public void ended(String reason) { tell("ended", reason); }
                             });
@@ -80,6 +85,7 @@ public final class Probe {
                 }
                 case "stop": stop[0].ask(); break;
                 case "end": open[0].end(); break;
+                case "sound": open[0].sound(order[1].equals("1")); break;
                 case "monitor": open[0].monitor = Integer.parseInt(order[1]); break;
                 case "point": open[0].pointer(Integer.parseInt(order[1]), Double.parseDouble(order[2]), Double.parseDouble(order[3]), order.length > 4 ? Integer.parseInt(order[4]) : 0); break;
                 case "type": open[0].type(order[1]); break;

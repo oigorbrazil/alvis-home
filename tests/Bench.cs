@@ -64,6 +64,7 @@ sealed class Pc : IAsyncDisposable
     internal readonly string Folder = Path.Combine(Path.GetTempPath(), "alvis-home-teste-" + Guid.NewGuid().ToString("N"));
     internal readonly PaintedScreen Screen;
     internal readonly ConcurrentQueue<(int Op, int X, int Y, int Delta)> Typed = new();
+    internal readonly QuietClipboard Board = new(); internal readonly FakeSound Sound = new(); internal Action<int, int>? Emitted;
     internal readonly List<AccessRequest> Asked = [];
     internal Rights? Answer = new(true, true, false);
     internal HomeNode Node;
@@ -75,7 +76,7 @@ sealed class Pc : IAsyncDisposable
         options = new()
         {
             Home = Path.Combine(Folder, "home"), AccountHome = Path.Combine(Folder, "conta"), Service = service.Service, Screen = Screen, Loopback = true,
-            Emit = (op, x, y, d) => Typed.Enqueue((op, x, y, d)), Marks = _ => [net], MayShow = () => true, MayControl = () => true, DirectLimit = limit ?? TimeSpan.FromSeconds(2.5), AskLimit = ask ?? TimeSpan.FromSeconds(20),
+            Emit = (op, x, y, d) => { Emitted?.Invoke(op, x); Typed.Enqueue((op, x, y, d)); }, Clipboard = Board, Sound = Sound, Marks = _ => [net], MayShow = () => true, MayControl = () => true, DirectLimit = limit ?? TimeSpan.FromSeconds(2.5), AskLimit = ask ?? TimeSpan.FromSeconds(20),
         };
         if (signed) SignIn(user);
         new Settings(options.Home) { Name = name, Folder = Path.Combine(Folder, "recebidos") };

@@ -34,12 +34,17 @@ static class PhoneTests
                 lock (waiting) if (waiting.Remove(id, out var one)) one.SetResult(JsonNode.Parse(text.ReadToEnd())!.AsObject());
             });
         }
-        internal async Task<JsonObject> Call(JsonObject body)
+        internal async Task<JsonObject> Call(JsonObject body, double limit = 10)
         {
             var id = Guid.NewGuid().ToString(); var done = new TaskCompletionSource<JsonObject>(); lock (waiting) waiting[id] = done;
             var raw = new JsonObject { ["id"] = id, ["time"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), ["body"] = body }.ToJsonString();
             await line.Send(topic, "request", new JsonObject { ["data"] = Identity.Encode(Envelope.Seal(send, Encoding.UTF8.GetBytes(raw), "")) });
-            return await done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            return await done.Task.WaitAsync(TimeSpan.FromSeconds(limit));
+        }
+        /// <summary>O PC pode ainda estar entrando no canal, e um pedido feito antes disso se perde. O celular insiste.</summary>
+        internal async Task<JsonObject> First(JsonObject body)
+        {
+            for (int i = 0; ; i++) try { return await Call((JsonObject)body.DeepClone(), 2); } catch (TimeoutException) when (i < 5) { }
         }
         public ValueTask DisposeAsync() => line.DisposeAsync();
     }
@@ -50,7 +55,7 @@ static class PhoneTests
         await Check.Until(() => pc.Node.State == NodeState.Online, "na conta");
         await using var phone = new Phone(service); await pc.Node.Refresh(); await phone.Link(pc.Node.Id);
         var device = pc.See("Celular da Ana"); Check.Same(DeviceKind.Phone, device.Kind, "tipo");
-        Check.That(((string)(await phone.Call(new() { ["action"] = "catalog" }))["error"]!).Contains("Alvis Home"), "outros pedidos têm explicação");
+        Check.That(((string)(await phone.First(new() { ["action"] = "catalog" }))["error"]!).Contains("Alvis Home"), "outros pedidos têm explicação");
         Check.That((await phone.Call(new() { ["action"] = "phone-screen", ["op"] = "ready" }))["error"] is not null, "sem alguém vendo, o PC não aceita");
         await using var view = (PhoneViewing)await pc.Node.View(device);
         Check.That(view.Waiting, "espera o celular");

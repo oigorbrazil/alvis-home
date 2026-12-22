@@ -10,7 +10,7 @@
     <RootNamespace>AlvisHome</RootNamespace>
     <ApplicationIcon>AlvisHome.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <Product>Alvis Home</Product>
     <Description>Alvis Home</Description>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>

@@ -19,6 +19,7 @@ static class Program
 #endif
         if (args is ["--programa", var file, ..]) return Whole.Run(file).GetAwaiter().GetResult();
 #if WINDOWS
+        if (args is ["--janelas", var real, ..]) return Real.Run(real);
         if (args is ["--android", var shots, ..]) return Emulator.Run(shots).GetAwaiter().GetResult();
 #endif
         var wanted = args.FirstOrDefault(a => !a.StartsWith("--")) ?? "";

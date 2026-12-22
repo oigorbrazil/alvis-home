@@ -259,16 +259,17 @@ static unsafe partial class Apple
         object_setInstanceVariable(made, "flow", flow);
         return made;
     }
-    static Flow? Whose(nint self) { nint flow; object_getInstanceVariable(self, "flow", &flow); return GCHandle.FromIntPtr(flow).Target as Flow; }
+    static object? Whose(nint self) { nint flow; object_getInstanceVariable(self, "flow", &flow); return GCHandle.FromIntPtr(flow).Target; }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     static void Came(nint self, nint what, nint stream, nint sample, nint kind)
     {
         // Sem mudança na tela, o macOS manda um aviso sem imagem.
-        if (kind == 0 && CMSampleBufferGetImageBuffer(sample) is not 0 and var picture) Whose(self)?.Take(picture);
+        if (kind == 0 && CMSampleBufferGetImageBuffer(sample) is not 0 and var picture) (Whose(self) as Flow)?.Take(picture);
+        else if (kind == 1) (Whose(self) as Ear)?.Take(sample);
     }
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    static void Fell(nint self, nint what, nint stream, nint error) => Whose(self)?.Stop(error == 0 ? "" : Text(Tell(error, "localizedDescription")));
+    static void Fell(nint self, nint what, nint stream, nint error) => (Whose(self) as Flow)?.Stop(error == 0 ? "" : Text(Tell(error, "localizedDescription")));
 
     /// <summary>Começa a receber a tela. Zero quando o macOS não deixa.</summary>
     internal static nint Stream(nint filter, int width, int height, bool pointer, nint listener, out nint queue, out string problem)
@@ -285,6 +286,44 @@ static unsafe partial class Apple
         objc_release(stream);
         return 0;
     }
+    /// <summary>Só o som do Mac inteiro, sem o que este programa toca.</summary>
+    internal static nint SoundStream(nint filter, nint listener, out nint queue, out string problem)
+    {
+        nint options = Options(2, 2, false), error = 0; queue = dispatch_queue_create("app.alvis.home.som", 0);
+        SendMoment(options, sel_registerName("setMinimumFrameInterval:"), new() { Value = 1, Scale = 1, Flags = 1 });
+        Tell(options, "setCapturesAudio:", 1); Tell(options, "setExcludesCurrentProcessAudio:", 1); Tell(options, "setSampleRate:", SoundQueue.Rate); Tell(options, "setChannelCount:", 2);
+        nint stream = Tell(Tell(Class("SCStream"), "alloc"), "initWithFilter:configuration:delegate:", filter, options, listener);
+        objc_release(options);
+        if (stream == 0) { problem = "O macOS não abriu o som."; return 0; }
+        // A imagem também precisa de quem a receba, senão o sistema reclama de cada uma.
+        foreach (nint kind in new nint[] { 1, 0 })
+            if ((byte)Send4(stream, sel_registerName("addStreamOutput:type:sampleHandlerQueue:error:"), listener, kind, queue, &error) == 0) { problem = error == 0 ? "O macOS não abriu o som." : Text(Tell(error, "localizedDescription")); objc_release(stream); return 0; }
+        Await(block => Tell(stream, "startCaptureWithCompletionHandler:", block), out problem, alone: true);
+        if (problem == "") return stream;
+        objc_release(stream);
+        return 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct SoundPart { public uint Channels, Size; public float* Data; }
+    [StructLayout(LayoutKind.Sequential)] struct SoundParts { public uint Count; public SoundPart First, Second; }
+    [LibraryImport(Media)] private static partial int CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(nint sample, nint* need, SoundParts* into, nint room, nint a, nint b, uint flags, nint* block);
+
+    /// <summary>O ScreenCaptureKit entrega números de -1 a 1, com cada canal em separado ou os dois juntos.</summary>
+    internal static short[] Samples(nint sample)
+    {
+        SoundParts parts; nint block = 0;
+        if (CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sample, null, &parts, sizeof(SoundParts), 0, 0, 0, &block) != 0) return [];
+        try
+        {
+            var left = parts.First; bool joined = left.Channels == 2; float* right = joined ? left.Data + 1 : parts.Count > 1 ? parts.Second.Data : left.Data; int step = joined ? 2 : 1;
+            if (left.Data == null || right == null) return [];
+            var made = new short[left.Size / 4 / step * 2];
+            for (int i = 0; i < made.Length / 2; i++) { made[i * 2] = (short)(Math.Clamp(left.Data[i * step], -1, 1) * 32767); made[i * 2 + 1] = (short)(Math.Clamp(right[i * step], -1, 1) * 32767); }
+            return made;
+        }
+        finally { if (block != 0) CFRelease(block); }
+    }
+
     internal static bool Halt(nint stream) { if (stream == 0) return true; Await(block => Tell(stream, "stopCaptureWithCompletionHandler:", block), out var problem, alone: true); return problem != Mute; }
     /// <summary>Espera terminar o que já estava na fila.</summary>
     internal static void Quiet(nint queue) { if (queue != 0) dispatch_sync_f(queue, 0, (nint)(delegate* unmanaged[Cdecl]<nint, void>)&Passed); }
@@ -414,6 +453,96 @@ static unsafe partial class Apple
     {
         nint item = CGEventCreate(0);
         try { var at = CGEventGetLocation(item); return (at.X, at.Y); } finally { CFRelease(item); }
+    }
+
+    // ---- Área de transferência --------------------------------------------------------------------------
+
+    const string Kit = Frameworks + "AppKit.framework/AppKit", Letters = "public.utf8-plain-text", Png = "public.png", Hidden = "org.nspasteboard.ConcealedType";
+    static readonly Lazy<nint> kit = new(() => NativeLibrary.Load(Kit));
+    internal static nint Board { get { _ = kit.Value; return Tell(Class("NSPasteboard"), "generalPasteboard"); } }
+
+    /// <summary>Um texto do sistema que some junto com o autorelease pool de quem chamou.</summary>
+    static nint Loose(string text) => Tell(Text(text), "autorelease");
+    static byte[]? Bytes(nint data) => data == 0 || CFDataGetLength(data) is 0 ? null : new ReadOnlySpan<byte>(CFDataGetBytePtr(data), (int)CFDataGetLength(data)).ToArray();
+
+    internal static Clip ReadBoard()
+    {
+        nint board = Board, types = Tell(board, "types");
+        bool Has(string type) => types != 0 && (byte)Tell(types, "containsObject:", Loose(type)) != 0;
+        bool secret = Has(Hidden) || Has("org.nspasteboard.TransientType");
+        if (Has("public.file-url"))
+        {
+            nint only = Tell(Class("NSDictionary"), "dictionaryWithObject:forKey:", Constant(Core, "kCFBooleanTrue"), Constant(Kit, "NSPasteboardURLReadingFileURLsOnlyKey"));
+            nint found = Tell(board, "readObjectsForClasses:options:", Tell(Class("NSArray"), "arrayWithObject:", Class("NSURL")), only);
+            var files = new List<string>();
+            for (nint i = 0, all = found == 0 ? 0 : Tell(found, "count"); i < all; i++) if (Text(Tell(Tell(found, "objectAtIndex:", i), "path")) is { Length: > 0 } path) files.Add(path);
+            if (files.Count > 0) return new Clip(Files: [.. files]) { Secret = secret };
+        }
+        if (Text(Tell(board, "stringForType:", Loose(Letters))) is { Length: > 0 } text) return new Clip(text) { Secret = secret };
+        byte[]? image = Has(Png) ? Bytes(Tell(board, "dataForType:", Loose(Png))) : null;
+        if (image is null && Has("public.tiff") && Tell(board, "dataForType:", Loose("public.tiff")) is not 0 and var tiff && Tell(Class("NSBitmapImageRep"), "imageRepWithData:", tiff) is not 0 and var picture)
+            image = Bytes(Tell(picture, "representationUsingType:properties:", 4, Tell(Class("NSDictionary"), "dictionary")));
+        return new Clip(Image: Clip.IsPng(image) ? image : null) { Secret = secret };
+    }
+
+    internal static bool WriteBoard(Clip clip)
+    {
+        nint board = Board; Tell(board, "clearContents"); bool good = true;
+        if (clip.Files is { } files)
+        {
+            nint all = Tell(Class("NSMutableArray"), "array");
+            foreach (var file in files) Tell(all, "addObject:", Tell(Class("NSURL"), "fileURLWithPath:", Loose(file)));
+            good = (byte)Tell(board, "writeObjects:", all) != 0;
+        }
+        else if (clip.Image is { } image)
+            fixed (byte* at = image) good = (byte)Tell(board, "setData:forType:", Tell(Class("NSData"), "dataWithBytes:length:", (nint)at, image.Length), Loose(Png)) != 0;
+        else good = (byte)Tell(board, "setString:forType:", Loose(clip.Text), Loose(Letters)) != 0;
+        if (clip.Secret) Tell(board, "setString:forType:", Loose(""), Loose(Hidden));
+        return good;
+    }
+
+    // ---- As teclas que o macOS guardaria para si --------------------------------------------------------
+
+    [LibraryImport(Graphics)] private static partial nint CGEventTapCreate(uint where, uint place, uint how, ulong kinds, delegate* unmanaged<nint, uint, nint, nint, nint> heard, nint more);
+    [LibraryImport(Graphics)] private static partial void CGEventTapEnable(nint port, byte on);
+    [LibraryImport(Graphics)] private static partial long CGEventGetIntegerValueField(nint item, uint field);
+    [LibraryImport(Graphics)] private static partial ulong CGEventGetFlags(nint item);
+    [LibraryImport(Core)] private static partial nint CFMachPortCreateRunLoopSource(nint allocator, nint port, nint order);
+    [LibraryImport(Core)] private static partial void CFMachPortInvalidate(nint port);
+    [LibraryImport(Core)] private static partial nint CFRunLoopGetMain();
+    [LibraryImport(Core)] private static partial void CFRunLoopAddSource(nint loop, nint source, nint mode);
+
+    static nint port, ear; static Func<ushort, ulong, bool, bool>? take;
+
+    /// <summary>
+    /// Ouve as teclas antes do Dock e do Spotlight, para ⌘Tab e ⌘Espaço poderem ir ao outro aparelho. Precisa da mesma
+    /// permissão de Acessibilidade que o uso do mouse. Chamado na linha da janela; nulo para de ouvir.
+    /// </summary>
+    internal static bool Hear(Func<ushort, ulong, bool, bool>? want)
+    {
+        take = want;
+        if (want is null)
+        {
+            if (port == 0) return true;
+            CGEventTapEnable(port, 0); CFMachPortInvalidate(port); CFRelease(ear); CFRelease(port); port = ear = 0;
+            return true;
+        }
+        if (port != 0) return true;
+        port = CGEventTapCreate(1, 0, 0, 1 << 10 | 1 << 11, &Heard, 0);
+        if (port == 0) return false;
+        ear = CFMachPortCreateRunLoopSource(0, port, 0);
+        CFRunLoopAddSource(CFRunLoopGetMain(), ear, Constant(Core, "kCFRunLoopCommonModes"));
+        CGEventTapEnable(port, 1);
+        return true;
+    }
+
+    [UnmanagedCallersOnly]
+    static nint Heard(nint proxy, uint kind, nint item, nint more)
+    {
+        // O sistema desliga quem demora a responder.
+        if (kind is 0xFFFFFFFE or 0xFFFFFFFF) { if (port != 0) CGEventTapEnable(port, 1); return item; }
+        try { return take?.Invoke((ushort)CGEventGetIntegerValueField(item, 9), CGEventGetFlags(item), kind == 10) == true ? 0 : item; }
+        catch (Exception) { return item; }
     }
 
     // ---- O programa -------------------------------------------------------------------------------------

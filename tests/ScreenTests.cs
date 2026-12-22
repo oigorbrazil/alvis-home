@@ -160,7 +160,7 @@ static class ScreenTests
     static async Task QuemVeAindaNaVersaoAntiga()
     {
         var (old, link) = Pipe.Pair(); var screen = new PaintedScreen("SALA") { Spot = new(true, 5, 5, 1) };
-        var show = new Showing(new("x", "ANTIGO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false), screen, (_, _, _, _) => { }); var running = show.Run();
+        var show = new Showing(new("x", "ANTIGO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false), screen, (_, _, _, _) => { }, new QuietClipboard(), new QuietSound()); var running = show.Run();
         int full = 0;
         for (int i = 0; i < 5; i++)
         {
@@ -180,7 +180,7 @@ static class ScreenTests
     {
         var (viewer, link) = Pipe.Pair(); link.Slow = 200;
         var screen = new PaintedScreen("SALA") { Spot = new(true, 5, 5, 1) };
-        var show = new Showing(new("x", "OUTRO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false), screen, (_, _, _, _) => { }); var running = show.Run();
+        var show = new Showing(new("x", "OUTRO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false), screen, (_, _, _, _) => { }, new QuietClipboard(), new QuietSound()); var running = show.Run();
         for (int i = 0; i < 2; i++) await viewer.Send(Say.Next, new FrameRequest(0, 0, true, 0, true).Pack());
         await Task.Delay(300); screen.Spot = new(true, 9, 9, 1); await Task.Delay(100);
         show.Stop("fim"); await running.WaitAsync(TimeSpan.FromSeconds(3));
@@ -190,7 +190,8 @@ static class ScreenTests
     static async Task QuemMostraAindaNaVersaoAntiga()
     {
         var (link, old) = Pipe.Pair(); var limits = new List<byte>(); int frames = 0;
-        await using var view = new PcViewing(new("x", "ANTIGO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false));
+        await using var view = new PcViewing(new("x", "ANTIGO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, true), new QuietClipboard(), new QuietSound(), _ => throw new InvalidOperationException()) { Sound = true };
+        view.Input([9, 0xA2]); view.Input([9, (byte)'V']);
         view.Show = f => { frames++; return Task.CompletedTask; }; view.Limit = 30;
         // Como na 1.2: um pedido guardado no máximo, e só os quatro primeiros bytes lidos.
         var asked = new SemaphoreSlim(0, 1); using var over = new CancellationTokenSource();

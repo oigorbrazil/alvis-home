@@ -161,10 +161,17 @@ sealed partial class MainWindow : FrameWindow
     {
         if (paths.Length == 0) return;
         if (!Node.Trusts(device) && !await Trust(device, from ?? this)) return;
-        var transfer = Node.Send(device, paths);
+        await Follow(Node.Send(device, paths), from ?? this);
+    }
+
+    /// <summary>O que está na área de transferência daqui fica pronto para colar no outro aparelho.</summary>
+    internal async Task SendCopied(Device device) { if (Node.Trusts(device) || await Trust(device, this)) await Follow(Node.SendCopied(device), this); }
+
+    static async Task Follow(Transfer transfer, FrameWindow from)
+    {
         await transfer.Finished;
-        if (transfer.State == TransferState.Done) (from ?? this).Tell($"{transfer.Did("enviado", "enviados")} para {device.Name}.");
-        else if (transfer.State == TransferState.Failed) (from ?? this).Tell(transfer.Error, true);
+        if (transfer.State == TransferState.Done) from.Tell($"{transfer.Did("enviado", "enviados")} para {transfer.Device}.");
+        else if (transfer.State == TransferState.Failed) from.Tell(transfer.Error, true);
     }
 
     internal Task PickFiles(Device device, FrameWindow? from = null)
@@ -222,7 +229,7 @@ sealed partial class MainWindow : FrameWindow
     internal async Task<Rights?> AskAccess(AccessRequest request, CancellationToken stop)
     {
         Bring();
-        var rights = Node.Grants.For(request.Device) ?? new(true, true, false);
+        var rights = Node.Grants.For(request.Device) ?? new(true, true, true);
         var before = rights;
         // O que foi pedido já vem marcado; o que já estava liberado continua.
         rights = rights with { Screen = rights.Screen || request.Screen, Files = rights.Files || request.Files };
@@ -242,9 +249,9 @@ sealed partial class MainWindow : FrameWindow
             box = Switch(title, on, v => { now = pick(v); if (!now.Screen && now.Control) { now = now with { Control = false }; control.IsChecked = false; } control.IsEnabled = now.Screen; change(now); });
             return Setting(title, detail, box);
         }
-        var screen = Line("Ver a tela", "Um aviso fica visível enquanto a tela estiver aberta.", rights.Screen, v => now with { Screen = v }, out _);
+        var screen = Line("Ver a tela", "O som vai junto. Um aviso fica visível enquanto a tela estiver aberta.", rights.Screen, v => now with { Screen = v }, out _);
         var files = Line("Enviar arquivos", "Eles vão para a sua pasta de recebidos.", rights.Files, v => now with { Files = v }, out _);
-        var hands = Line("Usar mouse e teclado", "Deixe desligado se for só para olhar.", rights.Control, v => now with { Control = v }, out control);
+        var hands = Line("Usar mouse e teclado", "Inclui copiar e colar entre os dois. Desligue se for só para olhar.", rights.Control, v => now with { Control = v }, out control);
         control.IsEnabled = rights.Screen;
         return Card(Stack(screen, Rule(), files, Rule(), hands), "Surface", 0, 12).With(c => c.Padding = new(16, 3, 16, 3));
     }
