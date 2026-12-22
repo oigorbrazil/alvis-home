@@ -88,3 +88,16 @@ Pacote `app.alvis.home`, separado do Alvis. Só pede: vê a tela dos PCs e envia
 - **Compartilhar:** só aceita endereços `content://`. Um caminho direto poderia apontar para os dados do próprio app.
 - **Segundo plano:** o app sai da casa 20 s depois de deixar a tela, a menos que haja um envio, que segue em um serviço com notificação.
 - **Conferência:** um APK de teste obedece a um roteiro do PC, com serviço falso. As classes dele não entram no APK normal.
+
+## O app para Mac
+
+Pacote `app.alvis.home`, em Avalonia, com o mesmo núcleo em C# e as mesmas telas do Windows.
+
+- **Lista de aparelhos:** o Mac usa a linha do Windows com `|mac` no fim. As versões 1.0 o veem como um PC e funcionam com ele sem atualizar.
+- **Conta:** a mesma pasta do Alvis para Mac (`~/.config/coding-opus/opus-account`), com a mesma trava. Lá os arquivos não são cifrados; só a própria pessoa pode abri-los. Os do Home ficam ao lado, em `home`.
+- **Tela:** ScreenCaptureKit. Em telas Retina a imagem é lida no máximo em 2560 × 1600.
+- **Mouse e teclado:** o Ctrl de quem controla vira Command. Os códigos de tecla vão pela posição; as letras prontas não dependem do teclado do Mac.
+- **Quem usa o Mac para ver outro aparelho:** letras e números vão como teclas, e o resto vai pronto. Option só vai como Alt junto de uma tecla que não escreve, porque no Mac ela serve para escrever ç e outros sinais.
+- **Permissões:** Gravação de Tela e Acessibilidade são pedidas só quando fazem falta. Sem a primeira, quem tenta ver recebe o motivo e o Mac mostra como liberar.
+- **Bloqueio:** o macOS não avisa; o app confere uma vez por segundo.
+- **Assinatura:** só a de integridade. Uma conta de desenvolvedor da Apple evitaria o aviso na primeira abertura e a perda das permissões a cada atualização.

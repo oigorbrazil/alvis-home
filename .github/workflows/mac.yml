@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   app:
     strategy:
@@ -31,18 +35,29 @@ jobs:
       - name: Montar os testes
         run: dotnet build mac/tests -c Release -v q -o testes
       - name: Núcleo
-        run: ./testes/AlvisHome.Tests
+        timeout-minutes: 4
+        run: |
+          mkdir -p partes
+          for part in Account Crypto File. Home. Phone Screen.; do (./testes/AlvisHome.Tests $part > partes/$part.txt 2>&1 || touch partes/falhou) & done
+          for i in $(seq 20); do sleep 10; [ -z "$(jobs -r)" ] && break; done; cat partes/*.txt; [ -z "$(jobs -r)" ]
+          # Os que mexem no mouse e na tela rodam sozinhos.
+          ./testes/AlvisHome.Tests System
+          test ! -e partes/falhou
       - name: Telas
         if: always()
+        timeout-minutes: 3
         run: ./testes/AlvisHome.Tests --telas imagens/telas
       - name: Janelas, mouse e teclado
         if: always()
+        timeout-minutes: 3
         run: ./testes/AlvisHome.Tests --janelas imagens
       - name: App pronto
         if: always()
+        timeout-minutes: 3
         run: ./testes/AlvisHome.Tests --programa "mac/dist/${{ matrix.arch }}/Alvis Home.app/Contents/MacOS/AlvisHome"
       - name: Instalar pelo ZIP e abrir como uma pessoa abre
         if: always()
+        timeout-minutes: 3
         run: |
           ditto -x -k mac/dist/AlvisHome-Mac-*.zip /Applications
           codesign --verify --deep --strict "/Applications/Alvis Home.app"

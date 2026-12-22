@@ -8,6 +8,7 @@ Na página de [versões](https://github.com/oigorbrazil/alvis-home/releases/late
 
 - **Android 8 ou mais novo:** `AlvisHome.apk`. O Android pede para permitir a instalação de apps pelo navegador.
 - **Windows 10 ou 11 (64 bits):** `AlvisHome.exe`. O programa não tem assinatura digital, então o Windows pode mostrar um aviso na primeira vez.
+- **Mac com macOS 14 ou mais novo:** `AlvisHome-Mac-AppleSilicon.zip` para chips M1, M2 e seguintes, ou `AlvisHome-Mac-Intel.zip`. No menu da maçã, **Sobre Este Mac** mostra o chip.
 
 ![Painel do Alvis Home](docs/telas/painel.png)
 
@@ -27,6 +28,17 @@ Instale `AlvisHome.apk` e entre com a mesma conta. No celular você vê o painel
 - Os PCs precisam da versão atual do `AlvisHome.exe`. Uma cópia antiga não reconhece o celular.
 - O caminho contrário, ver a tela do celular no PC, usa o app Alvis: abra o cartão do celular no PC e, no menu do app Alvis, entre em **Sessões** e toque em **Mostrar minha tela em NOME · Home**.
 
+### No Mac
+
+1. Abra o ZIP e arraste **Alvis Home** para a pasta **Aplicativos**.
+2. Abra o app. Ele não tem a assinatura paga da Apple, então o macOS o bloqueia na primeira vez: vá em **Ajustes do Sistema → Privacidade e Segurança**, desça até o aviso sobre o Alvis Home e clique em **Abrir Mesmo Assim**.
+3. Entre com a mesma conta. Já dá para ver os outros aparelhos e trocar arquivos.
+4. Para os outros verem a tela do Mac, libere **Gravação de Tela**. Para usarem o mouse e o teclado dele, libere **Acessibilidade**. O app leva você ao ajuste certo, em **Configurações → Permissões do macOS**.
+
+- Depois de atualizar o app, o macOS pode exigir essas duas permissões de novo. Remova o Alvis Home da lista com o botão **−** e libere outra vez.
+- Ao controlar um PC pelo Mac, **Command** faz o papel do Ctrl, e **Control**, o do Ctrl da direita. Ao controlar o Mac, o Ctrl do PC vira Command.
+- Ao fechar a janela, o app continua na barra de menus. Para sair de vez, use ⌘Q.
+
 O Windows pode perguntar se o Alvis Home aceita conexões na rede. Com **Permitir**, a tela e os arquivos vão direto pela rede local. Sem isso, tudo funciona pela internet, mais devagar.
 
 ## Segurança
@@ -34,11 +46,13 @@ O Windows pode perguntar se o Alvis Home aceita conexões na rede. Com **Permiti
 - Entrar na conta não libera nenhuma tela. Cada PC guarda quem pode acessá-lo, ligado à chave daquele aparelho.
 - Enquanto alguém vê o PC, um aviso com **Parar** fica sobre as outras janelas. Nenhuma imagem é lida antes de ele aparecer.
 - Tela, arquivos e comandos são cifrados de ponta a ponta (ECDH P-256, HKDF, AES-256-GCM), também quando passam pela internet.
-- Com o Windows bloqueado, a tela não abre.
+- Com o Windows ou o Mac bloqueado, a tela não abre.
 
 ## Limites
 
-- Ver a tela funciona para PCs Windows e para o Android. Mac não está incluído.
+- Ver a tela funciona para PCs Windows, Macs e Android.
+- Copiar em um aparelho e colar em outro ainda não funciona: use o envio de arquivos.
+- O Alvis comum mostra o Mac com o nome “Windows Home” na lista de aparelhos dele.
 - O Alvis Home do celular não mostra a tela do próprio celular nem recebe arquivos.
 - Ao sair do app, a tela do PC fecha depois de 30 segundos. Um envio em andamento continua.
 - A tela de permissão do Windows (UAC) não aparece nem pode ser controlada.
@@ -59,12 +73,22 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 py android\build.py
 ```
 
+No Mac, `mac/build.sh` monta o app e o ZIP em `mac/dist`. A interface é em Avalonia, e os testes do núcleo são os mesmos do Windows:
+
+```bash
+mac/build.sh
+dotnet run --project mac/tests
+dotnet run --project mac/tests -- --telas telas
+```
+
+O fluxo `.github/workflows/mac.yml` monta e testa em Macs do GitHub, com Apple Silicon e Intel: lê a tela, move o mouse, digita e abre o app pelo ZIP.
+
 Os testes `Android.` rodam o núcleo do celular no Java deste PC (defina `JAVA_HOME`). Para conferir o app em um emulador, gere o APK de conferência com `py android\build.py --teste <pasta>`, inicie `AlvisHome.Tests.exe --android <pasta das fotos>` e só então instale e abra esse APK. No fim ele apaga os próprios dados; instale o APK normal por cima.
 
-`android/core` tem o mesmo protocolo em Java e `android/app` a interface do celular. `core/` tem conta, aparelhos, conexão, tela e arquivos. `app/` tem a interface. `tests/` usa um serviço falso neste PC e uma tela desenhada: a conta e a tela reais não são usadas, exceto uma captura que é descartada na hora.
+`android/core` tem o mesmo protocolo em Java e `android/app` a interface do celular. `core/` tem conta, aparelhos, conexão, tela e arquivos. O que depende do sistema fica em `core/Windows` e `core/Mac`. `app/` tem a interface do Windows e `mac/`, a do Mac. `tests/` usa um serviço falso neste PC e uma tela desenhada: a conta e a tela reais não são usadas, exceto uma captura que é descartada na hora. Os testes do Mac que fotografam a tela rodam no GitHub.
 
 O desenho está em `docs/design.md`. RustDesk e LocalSend serviram de referência de funcionamento; nenhum código deles foi usado.
 
 ## Licença
 
-[MIT](LICENSE). A fonte Inter segue a [SIL Open Font License 1.1](app/Fonts/Inter-OFL.txt) e o nv-websocket-client, incluído no APK, a [Apache License 2.0](android/Apache-2.0.txt).
+[MIT](LICENSE). A fonte Inter segue a [SIL Open Font License 1.1](app/Fonts/Inter-OFL.txt) e o nv-websocket-client, incluído no APK, a [Apache License 2.0](android/Apache-2.0.txt). O app do Mac traz as licenças do que inclui em **Configurações → Licenças**.
