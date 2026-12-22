@@ -78,6 +78,8 @@ Tudo em C# e .NET 10, sem pacotes externos. O resultado é um único `AlvisHome.
 
 Mesmos tokens, fonte Inter, ícones, barra de título de 44 px, barra lateral de 56 px e raios do Alvis (`apps/alvis/DESIGN.md`). O app não tem cor própria. Verde aparece só no ponto de disponível.
 
+O logo é o boneco do Alvis segurando uma casinha de telhado laranja. No ícone, ele fica sobre grafite, como a marca do Alvis; dentro do app, sem fundo. A barra de menus do Mac usa só a silhueta.
+
 ## O app Android
 
 Pacote `app.alvis.home`, separado do Alvis. Só pede: vê a tela dos PCs e envia arquivos. Fala o mesmo protocolo do Windows, sem versão própria.

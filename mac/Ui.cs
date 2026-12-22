@@ -80,32 +80,9 @@ static class Ui
 
     internal static string Icon(Device device) => device.Kind is DeviceKind.Phone or DeviceKind.Pocket ? "phone" : "monitor";
 
-    static readonly Lazy<WriteableBitmap> stencil = new(() => Stencil(384));
-    /// <summary>A marca de dois tons vira um molde: a letra fica e o quadrado some.</summary>
-    internal static unsafe WriteableBitmap Stencil(int size)
-    {
-        using var file = AssetLoader.Open(new Uri("avares://AlvisHome/Assets/Alvis.png"));
-        using var source = Photo.DecodeToWidth(file, size);
-        int w = source.PixelSize.Width, h = source.PixelSize.Height;
-        var made = new WriteableBitmap(source.PixelSize, new(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        using var into = made.Lock();
-        source.CopyPixels(new PixelRect(0, 0, w, h), into.Address, into.RowBytes * h, into.RowBytes);
-        for (int y = 0; y < h; y++)
-        {
-            byte* row = (byte*)into.Address + y * into.RowBytes;
-            for (int x = 0; x < w; x++, row += 4) { byte strong = (byte)Math.Clamp(((row[2] - 16) * 255 + 116) / 232, 0, 255); (row[0], row[1], row[2], row[3]) = (0, 0, 0, strong); }
-        }
-        return made;
-    }
-    /// <summary>O mesmo molde, só com a letra, para a barra de menus.</summary>
-    internal static WriteableBitmap Glyph(int size)
-    {
-        using var from = Stencil((int)(size / .66)); var made = new WriteableBitmap(new(size, size), new(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-        int left = (int)(from.PixelSize.Width * .16), top = (int)(from.PixelSize.Height * .17);
-        using var into = made.Lock();
-        from.CopyPixels(new PixelRect(left, top, Math.Min(size, from.PixelSize.Width - left), Math.Min(size, from.PixelSize.Height - top)), into.Address, into.RowBytes * size, into.RowBytes);
-        return made;
-    }
+    static readonly Lazy<Photo> friend = new(() => { using var file = AssetLoader.Open(new Uri("avares://AlvisHome/Assets/Boneco.png")); return Photo.DecodeToWidth(file, 192); });
+    /// <summary>A silhueta do boneco, que o macOS pinta na barra de menus.</summary>
+    internal static Photo Glyph() { using var file = AssetLoader.Open(new Uri("avares://AlvisHome/Assets/Barra.png")); return new(file); }
 
     /// <summary>Os pontos de uma imagem: azul, verde, vermelho e opacidade.</summary>
     internal static unsafe int[] Pixels(Photo from)
@@ -116,11 +93,13 @@ static class Ui
         return all;
     }
 
-    internal static Border Brand(double size) => new Border
+    /// <summary>O boneco do Alvis com a casinha.</summary>
+    internal static Image Brand(double size)
     {
-        Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center,
-        OpacityMask = new ImageBrush(stencil.Value) { SourceRect = new(.16, .17, .66, .66, RelativeUnit.Relative) },
-    }.Tone(Border.BackgroundProperty, "Ink");
+        var made = new Image { Source = friend.Value, Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapInterpolationMode(made, BitmapInterpolationMode.HighQuality);
+        return made;
+    }
 
     /// <summary>Um ícone em um quadrado arredondado, no começo de uma linha ou de uma folha.</summary>
     internal static Border Badge(string symbol, double size = 38, string tone = "Ink") => new Border

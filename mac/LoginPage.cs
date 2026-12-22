@@ -21,7 +21,7 @@ sealed partial class MainWindow
         var ways = Stack(); var foot = Stack().At(top: 16); string mail = "";
         var title = Label("", 26, true); AutomationProperties.SetHeadingLevel(title, 1);
         var about = Muted("", 14); about.LineHeight = 21;
-        var column = Stack(Across(Brand(30).At(right: 12), Label("Alvis Home", 19, true)).At(bottom: 22), title, about.At(top: 6, bottom: 18), Card(ways, "Pane", 20, 16), foot);
+        var column = Stack(Across(Brand(48).At(right: 12), Label("Alvis Home", 19, true)).At(bottom: 22), title, about.At(top: 6, bottom: 18), Card(ways, "Pane", 20, 16), foot);
         column.VerticalAlignment = VerticalAlignment.Center; column.MaxWidth = 460; column.Margin = new(24);
         Page.Content = new ScrollViewer { Content = column };
         if (Node.Problem != "") Tell(Node.Problem, true);

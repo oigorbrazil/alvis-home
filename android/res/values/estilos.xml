@@ -1,6 +1,6 @@
 <resources>
     <color name="fundo">#FFF5F5F4</color>
-    <color name="icone">#FF111111</color>
+    <color name="icone">#FF1C1C1F</color>
     <style name="Casa" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fundo</item>
         <item name="android:colorAccent">#FF636366</item>

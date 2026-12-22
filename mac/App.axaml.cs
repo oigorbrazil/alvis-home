@@ -102,7 +102,7 @@ public partial class App : Application
     {
         tray = new()
         {
-            Icon = new(Ui.Glyph(36)), ToolTipText = "Alvis Home",
+            Icon = new(Ui.Glyph()), ToolTipText = "Alvis Home",
             Menu = new() { Entry("Abrir o Alvis Home", () => window!.Bring()), Entry("Pasta de recebidos", () => _ = Ui.Run(window!, () => { window!.OpenInbox(); return Task.CompletedTask; })), new NativeMenuItemSeparator(), Entry("Sair", () => desktop!.Shutdown()) },
         };
         MacOSProperties.SetIsTemplateIcon(tray, true);

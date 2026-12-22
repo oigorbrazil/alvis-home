@@ -87,21 +87,19 @@ static class Ui
 
     internal static string Icon(Device device) => device.Kind is DeviceKind.Phone or DeviceKind.Pocket ? "phone" : "monitor";
 
-    static readonly Lazy<ImageBrush> stencil = new(() =>
+    static readonly Lazy<BitmapImage> friend = new(() =>
     {
-        // A marca de dois tons vira um molde: a letra fica e o quadrado some.
         var source = new BitmapImage();
-        source.BeginInit(); source.UriSource = new("pack://application:,,,/AlvisHome;component/Alvis.png"); source.DecodePixelWidth = 384; source.EndInit();
-        var pixels = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
-        int stride = pixels.PixelWidth * 4;
-        var data = new byte[stride * pixels.PixelHeight];
-        pixels.CopyPixels(data, stride, 0);
-        for (int i = 0; i < data.Length; i += 4) data[i + 3] = (byte)Math.Clamp(((data[i + 2] - 16) * 255 + 116) / 232, 0, 255);
-        var mask = new ImageBrush(BitmapSource.Create(pixels.PixelWidth, pixels.PixelHeight, 96, 96, PixelFormats.Bgra32, null, data, stride)) { Viewbox = new(.16, .17, .66, .66) };
-        mask.Freeze();
-        return mask;
+        source.BeginInit(); source.UriSource = new("pack://application:,,,/AlvisHome;component/Boneco.png"); source.DecodePixelWidth = 192; source.CacheOption = BitmapCacheOption.OnLoad; source.EndInit(); source.Freeze();
+        return source;
     });
-    internal static Border Brand(double size) => new Border { Width = size, Height = size, OpacityMask = stencil.Value, VerticalAlignment = VerticalAlignment.Center }.Tone(Border.BackgroundProperty, "Ink");
+    /// <summary>O boneco do Alvis com a casinha.</summary>
+    internal static Image Brand(double size)
+    {
+        var made = new Image { Source = friend.Value, Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        RenderOptions.SetBitmapScalingMode(made, BitmapScalingMode.HighQuality);
+        return made;
+    }
 
     /// <summary>Um ícone em um quadrado arredondado, no começo de uma linha ou de uma folha.</summary>
     internal static Border Badge(string symbol, double size = 38, string tone = "Ink") => new Border

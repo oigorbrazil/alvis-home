@@ -1,3 +1,5 @@
+<img src="app/Boneco.png" width="140" alt="O boneco do Alvis segurando uma casinha">
+
 # Alvis Home
 
 Os aparelhos da sua conta Alvis em um painel só: veja a tela de cada um e envie arquivos entre eles.
@@ -94,6 +96,8 @@ O fluxo `.github/workflows/mac.yml` monta e testa em Macs do GitHub, com Apple S
 Os testes `Android.` rodam o núcleo do celular no Java deste PC (defina `JAVA_HOME`). Para conferir o app em um emulador, gere o APK de conferência com `py android\build.py --teste <pasta>`, inicie `AlvisHome.Tests.exe --android <pasta das fotos>` e só então instale e abra esse APK. No fim ele apaga os próprios dados; instale o APK normal por cima.
 
 `android/core` tem o mesmo protocolo em Java e `android/app` a interface do celular. `core/` tem conta, aparelhos, conexão, tela e arquivos. O que depende do sistema fica em `core/Windows` e `core/Mac`. `app/` tem a interface do Windows e `mac/`, a do Mac. `tests/` usa um serviço falso neste PC e uma tela desenhada: a conta e a tela reais não são usadas, exceto uma captura que é descartada na hora. Os testes do Mac que fotografam a tela rodam no GitHub.
+
+O logo é o boneco do Alvis com uma casinha. `art/logo.py` monta a cena no Blender a partir do arquivo original do boneco, que não está aqui, e `dotnet run art/icones.cs` corta `art/boneco.png` para cada app.
 
 O desenho está em `docs/design.md`. RustDesk e LocalSend serviram de referência de funcionamento; nenhum código deles foi usado.
 

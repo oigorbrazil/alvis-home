@@ -35,7 +35,7 @@ sealed partial class MainWindow : FrameWindow
         search.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && search.Text != "") { search.Text = ""; e.Handled = true; } };
         add = IconButton("plus", "Adicionar aparelho", () => _ = AddDevice());
         brand = Label("Alvis Home", 13.5, true).OneLine().At(left: 2);
-        Lead.Content = Between(Across(new Grid { Width = Rail, Children = { Brand(20).With(b => b.HorizontalAlignment = HorizontalAlignment.Center) } }, brand), new Grid { Children = { Between(null, searchBox, add).With(d => { d.MaxWidth = 430; }) } });
+        Lead.Content = Between(Across(new Grid { Width = Rail, Children = { Brand(26).With(b => b.HorizontalAlignment = HorizontalAlignment.Center) } }, brand), new Grid { Children = { Between(null, searchBox, add).With(d => { d.MaxWidth = 430; }) } });
 
         var top = Stack(); var bottom = Stack();
         top.Margin = new(0, 8, 0, 0); bottom.Margin = new(0, 0, 0, 10);

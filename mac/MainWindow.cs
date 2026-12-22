@@ -42,7 +42,7 @@ sealed partial class MainWindow : FrameWindow
         search.TextChanged += (_, _) => { if ((search.Text ?? "") != "" && Route != "home") Go("home"); else update?.Invoke(); };
         search.AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Escape && !Busy && (search.Text ?? "") != "") { search.Text = ""; e.Handled = true; } }, RoutingStrategies.Tunnel);
         add = IconButton("plus", "Adicionar aparelho", () => _ = AddDevice());
-        brand = Across(Brand(20).At(right: 9), Label("Alvis Home", 13.5, true).OneLine()).With(b => b.IsHitTestVisible = false).At(right: 16);
+        brand = Across(Brand(26).At(right: 9), Label("Alvis Home", 13.5, true).OneLine()).With(b => b.IsHitTestVisible = false).At(right: 16);
         Lead.Content = Between(brand, Between(null, searchBox, add).With(d => { d.MaxWidth = 430; d.VerticalAlignment = VerticalAlignment.Center; }).At(right: 16));
 
         var top = Stack(); var bottom = Stack();

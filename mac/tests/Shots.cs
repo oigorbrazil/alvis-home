@@ -28,28 +28,10 @@ static class Shots
         try
         {
             using var session = HeadlessUnitTestSession.StartNew(typeof(Shots));
-            session.Dispatch(async () => { Icon(Path.Combine(folder, "Alvis Home.icns")); await All(); await Task.Delay(50); return 0; }, CancellationToken.None).GetAwaiter().GetResult();
+            session.Dispatch(async () => { await All(); await Task.Delay(50); return 0; }, CancellationToken.None).GetAwaiter().GetResult();
             Console.WriteLine("telas: tudo certo"); return 0;
         }
         catch (Exception e) { Console.WriteLine($"FALHA nas telas: {e}"); return 1; }
-    }
-
-    /// <summary>O ícone no formato da Apple: um PNG por tamanho, com a margem que o macOS espera.</summary>
-    static void Icon(string file)
-    {
-        using var parts = new MemoryStream();
-        using var mark = new Photo(Avalonia.Platform.AssetLoader.Open(new Uri("avares://AlvisHome/Assets/Alvis.png")));
-        foreach (var (kind, size) in new[] { ("ic11", 32), ("ic12", 64), ("ic07", 128), ("ic08", 256), ("ic13", 256), ("ic09", 512), ("ic14", 512), ("ic10", 1024) })
-        {
-            double wide = size * 824 / 1024d;
-            var view = new Panel { Width = size, Height = size, Children = { new Border { Width = wide, Height = wide, CornerRadius = new(wide * .2237), Background = new Avalonia.Media.ImageBrush(mark) } } };
-            view.Measure(new(size, size)); view.Arrange(new(0, 0, size, size));
-            using var picture = new RenderTargetBitmap(new(size, size)); picture.Render(view);
-            using var png = new MemoryStream(); picture.Save(png, new PngBitmapEncoderOptions());
-            parts.Write(System.Text.Encoding.ASCII.GetBytes(kind)); parts.Write(Length(png.Length + 8)); parts.Write(png.ToArray());
-        }
-        File.WriteAllBytes(file, [.. "icns"u8, .. Length(parts.Length + 8), .. parts.ToArray()]);
-        static byte[] Length(long value) { var bytes = BitConverter.GetBytes((uint)value); Array.Reverse(bytes); return bytes; }
     }
 
     static async Task Calm(int time = 60) { await Task.Delay(time); await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); }
