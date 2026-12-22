@@ -64,11 +64,11 @@ static class Whole
                 if (Apple.UsesMouse)
                 {
                     await Check.Until(() => view.Rights.Control, "mouse liberado");
-                    var bounds = new DesktopScreen().Bounds(0); int before = frames; clock.Restart();
+                    var bounds = new DesktopScreen().Bounds(0); int before = 0; view.Pointed += () => Interlocked.Increment(ref before); clock.Restart();
                     for (int i = 0; i <= 60; i++) { view.Input(RemoteInput.Pointer(1, .2 + i * .005, .6)); await Task.Delay(25); }
                     await Task.Delay(200); var now = Apple.Mouse();
                     Check.That(Math.Abs(now.X - bounds.Width * .5) < 3 && Math.Abs(now.Y - bounds.Height * .6) < 3, $"ponteiro no lugar: {now}");
-                    Console.WriteLine($"ok    move o mouse ({(frames - before) / clock.Elapsed.TotalSeconds:0} quadros por segundo durante o movimento)");
+                    Console.WriteLine($"ok    move o mouse ({before / clock.Elapsed.TotalSeconds:0} posições do cursor por segundo, {(view.Pointer.Shape is null ? "sem desenho" : "com desenho")})");
                 }
             }
             else Console.WriteLine("      sem permissão de gravação de tela: a imagem não foi conferida");

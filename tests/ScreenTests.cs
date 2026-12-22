@@ -27,7 +27,7 @@ static class ScreenTests
         Check.Same("SALA", b.Node.Shown.Single().Viewer.Name, "quem está vendo");
         await view.DisposeAsync();
         await Check.Until(() => b.Node.Shown.Length == 0, "fim dos dois lados");
-        Check.That(b.Node.History.All.Any(h => h.Kind == "shown") && a.Node.History.All.Any(h => h.Kind == "view"), "histórico nos dois");
+        await Check.Until(() => b.Node.History.All.Any(h => h.Kind == "shown") && a.Node.History.All.Any(h => h.Kind == "view"), "histórico nos dois");
     }
 
     static async Task ReservaPelaInternet()
@@ -150,7 +150,9 @@ static class ScreenTests
     {
         internal static (Pipe, Pipe) Pair() { var (a, b) = (System.Threading.Channels.Channel.CreateUnbounded<(byte, byte[])>(), System.Threading.Channels.Channel.CreateUnbounded<(byte, byte[])>()); return (new(a, b), new(b, a)); }
         public bool Direct => true;
-        public Task Send(byte kind, ReadOnlyMemory<byte> body = default, CancellationToken stop = default) { send.Writer.TryWrite((kind, body.ToArray())); return Task.CompletedTask; }
+        /// <summary>Milissegundos que o aviso de cancelamento leva para passar por esta conexão.</summary>
+        internal int Slow;
+        public Task Send(byte kind, ReadOnlyMemory<byte> body = default, CancellationToken stop = default) { if (Slow > 0 && stop.CanBeCanceled) stop.Register(() => Thread.Sleep(Slow)); send.Writer.TryWrite((kind, body.ToArray())); return Task.CompletedTask; }
         public async Task<(byte Kind, byte[] Body)> Receive(CancellationToken stop = default) { try { return await receive.Reader.ReadAsync(stop); } catch (System.Threading.Channels.ChannelClosedException e) { throw new IOException("fim", e); } }
         public ValueTask DisposeAsync() { send.Writer.TryComplete(); return ValueTask.CompletedTask; }
     }
@@ -168,6 +170,21 @@ static class ScreenTests
         }
         Check.That(full >= 1 && screen.Painted, "imagem inteira e com o cursor desenhado");
         show.Stop(); await running.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>
+    /// Ao parar, quem desenha pode terminar antes de a leitura saber do fim. A transmissão não pode ficar esperando o outro lado,
+    /// que ficaria com a tela aberta por mais 15 segundos. O atraso no aviso torna certa uma corrida que é rara.
+    /// </summary>
+    static async Task PararNaoEsperaOOutroLado()
+    {
+        var (viewer, link) = Pipe.Pair(); link.Slow = 200;
+        var screen = new PaintedScreen("SALA") { Spot = new(true, 5, 5, 1) };
+        var show = new Showing(new("x", "OUTRO", "Windows Home|auto|op1|k", DateTimeOffset.UtcNow, DeviceKind.Home, "k"), link, new(true, false, false), screen, (_, _, _, _) => { }); var running = show.Run();
+        for (int i = 0; i < 2; i++) await viewer.Send(Say.Next, new FrameRequest(0, 0, true, 0, true).Pack());
+        await Task.Delay(300); screen.Spot = new(true, 9, 9, 1); await Task.Delay(100);
+        show.Stop("fim"); await running.WaitAsync(TimeSpan.FromSeconds(3));
+        while (true) { var (kind, body) = await viewer.Receive(new CancellationTokenSource(1000).Token); if (kind != Say.End) continue; Check.Same("fim", Say.Object(body).Text("reason"), "o motivo chega"); break; }
     }
 
     static async Task QuemMostraAindaNaVersaoAntiga()

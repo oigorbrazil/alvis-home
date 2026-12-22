@@ -191,6 +191,7 @@ public sealed class Showing
     {
         Task drawing = Task.CompletedTask, reading = Task.CompletedTask, pointing = Task.CompletedTask;
         using var over = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        CancellationTokenSource? limit = null;
         try
         {
             await Tell();
@@ -199,7 +200,7 @@ public sealed class Showing
             pointing = Task.Factory.StartNew(() => Point(over.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             while (true)
             {
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(over.Token);
+                limit?.Dispose(); limit = CancellationTokenSource.CreateLinkedTokenSource(over.Token);
                 limit.CancelAfter(TimeSpan.FromSeconds(15));
                 var receiving = link.Receive(limit.Token); reading = receiving;
                 if (await Task.WhenAny(receiving, drawing) == drawing) { await drawing; break; }
@@ -215,7 +216,10 @@ public sealed class Showing
         {
             lock (typing) input.Release();
             over.Cancel();
+            // Só aqui, e não ao sair do laço: quem desenha pode acabar antes de este aviso chegar à leitura, que então nunca terminaria.
+            limit?.Cancel();
             try { await reading; } catch (Exception e) when (e is IOException or OperationCanceledException) { }
+            limit?.Dispose();
             if (reason != "") await link.Bye(reason);
             await link.DisposeAsync();
             foreach (var one in new[] { drawing, pointing })
@@ -276,6 +280,8 @@ public sealed class Showing
             Finish(sending, over);
             travelling.Enqueue(frame.Jpeg.IsEmpty ? 0 : Stopwatch.GetTimestamp());
             sending = link.Send(Say.Frame, frame.Pack());
+            // Se a transmissão acabar aqui, ninguém mais espera por este envio.
+            _ = sending.ContinueWith(t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
     }
 
