@@ -64,3 +64,7 @@ Os testes `Android.` rodam o núcleo do celular no Java deste PC (defina `JAVA_H
 `android/core` tem o mesmo protocolo em Java e `android/app` a interface do celular. `core/` tem conta, aparelhos, conexão, tela e arquivos. `app/` tem a interface. `tests/` usa um serviço falso neste PC e uma tela desenhada: a conta e a tela reais não são usadas, exceto uma captura que é descartada na hora.
 
 O desenho está em `docs/design.md`. RustDesk e LocalSend serviram de referência de funcionamento; nenhum código deles foi usado.
+
+## Licença
+
+[MIT](LICENSE). A fonte Inter segue a [SIL Open Font License 1.1](app/Fonts/Inter-OFL.txt) e o nv-websocket-client, incluído no APK, a [Apache License 2.0](android/Apache-2.0.txt).
