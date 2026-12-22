@@ -20,6 +20,9 @@ public class App extends Application implements Application.ActivityLifecycleCal
     private static final ExecutorService pool = Executors.newCachedThreadPool();
     private static final Set<Runnable> watching = new CopyOnWriteArraySet<>();
     private static boolean telling; private static int visible;
+    private static final Object front = new Object();
+    /** O login que espera a volta do navegador. */
+    private static volatile Account.Entry entry;
     /** Um pouco de folga: escolher um arquivo ou entrar pelo navegador também tira o app da tela. */
     private static final int LEAVE = 20_000;
     private static final Runnable leaving = new Runnable() {
@@ -35,7 +38,9 @@ public class App extends Application implements Application.ActivityLifecycleCal
         try (InputStream in = getAssets().open("account.json")) {
             JSONObject service = new JSONObject(new String(read(in, 1 << 16), StandardCharsets.UTF_8));
             vault = new Vault(this);
-            home = new Home(new Account(service.getString("url"), service.getString("key"), vault), vault, String.valueOf(Build.MODEL), false);
+            Account account = new Account(service.getString("url"), service.getString("key"), vault);
+            account.front = () -> { synchronized (front) { while (visible == 0) front.wait(); } };
+            home = new Home(account, vault, String.valueOf(Build.MODEL), false);
         } catch (Exception e) { throw new IllegalStateException("O app foi montado sem o endereço do serviço.", e); }
         // Durante um envio há muitos avisos por segundo. A tela só precisa de alguns.
         home.changed = () -> { synchronized (watching) { if (telling) return; telling = true; } main.postDelayed(App::tell, 60); };
@@ -70,6 +75,14 @@ public class App extends Application implements Application.ActivityLifecycleCal
         Transfer made = home.send(device, items);
         try { me.startForegroundService(new Intent(me, Moving.class)); } catch (IllegalStateException ignored) { } // O app já saiu da tela.
         return made;
+    }
+
+    static boolean entering() { Account.Entry now = entry; return now != null && now.waiting(); }
+
+    /** Mantém o app acordado enquanto a pessoa entra pelo navegador. */
+    static void enter(Account.Entry made) {
+        entry = made;
+        try { me.startForegroundService(new Intent(me, Moving.class)); } catch (IllegalStateException ignored) { } // O app já saiu da tela.
     }
 
     /** Os arquivos que a pessoa escolheu ou compartilhou. Só o que outro app oferece: um caminho direto poderia ser deste. */
@@ -110,8 +123,8 @@ public class App extends Application implements Application.ActivityLifecycleCal
         @Override public InputStream open() throws IOException { return stream(uri); }
     }
 
-    @Override public void onActivityStarted(Activity one) { if (visible++ == 0) { main.removeCallbacks(leaving); home.start(); } }
-    @Override public void onActivityStopped(Activity one) { if (--visible == 0) main.postDelayed(leaving, LEAVE); }
+    @Override public void onActivityStarted(Activity one) { boolean first; synchronized (front) { first = visible++ == 0; front.notifyAll(); } if (first) { main.removeCallbacks(leaving); home.start(); } }
+    @Override public void onActivityStopped(Activity one) { boolean last; synchronized (front) { last = --visible == 0; } if (last) main.postDelayed(leaving, LEAVE); }
     @Override public void onActivityCreated(Activity one, Bundle state) { }
     @Override public void onActivityResumed(Activity one) { }
     @Override public void onActivityPaused(Activity one) { }

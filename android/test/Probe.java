@@ -29,16 +29,21 @@ public final class Probe {
         public InputStream open() throws IOException { return Files.newInputStream(path); }
     }
 
+    /** Com o navegador na frente, o Android recusa a rede do app. */
+    static volatile boolean away;
+
     public static void main(String[] args) throws Exception {
         Memory store = new Memory();
         // O Java do PC não conhece PATCH; o do Android conhece.
         Account account = new Account(args[0], args[1], store) {
             @Override protected HttpURLConnection dial(String path, String method) throws IOException {
+                if (away) throw new UnknownHostException(path);
                 HttpURLConnection line = super.dial(path, method.equals("PATCH") ? "POST" : method);
                 if (method.equals("PATCH")) try { Field field = HttpURLConnection.class.getDeclaredField("method"); field.setAccessible(true); field.set(line, method); } catch (ReflectiveOperationException e) { throw new IOException(e); }
                 return line;
             }
         };
+        account.front = () -> { while (away) Thread.sleep(20); };
         if (!args[2].isEmpty()) store.save(Account.FILE, new String(Crypto.decode(args[2]), StandardCharsets.UTF_8));
         Home home = new Home(account, store, "Celular da Ana", true);
         Viewing[] open = new Viewing[1]; Stop[] stop = {new Stop()}; Account.Entry[] entry = new Account.Entry[1];
@@ -101,6 +106,8 @@ public final class Probe {
                     new Thread(() -> { try { tell("back", mine.follow(), "email", account.email()); } catch (IOException e) { tell("failed", e.getMessage()); } }).start();
                     break;
                 }
+                case "away": away = true; tell("away", true); break;
+                case "front": away = false; tell("front", true); break;
                 case "rejoin": home.rejoin(); break;
                 case "leave": home.leave(); tell("out", true); break;
                 default: tell("failed", "ordem desconhecida");

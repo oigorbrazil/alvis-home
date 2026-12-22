@@ -57,7 +57,7 @@ static class Emulator
 
         // Entrar na conta
         await Sees("Continuar com Google"); await Shot("01-entrar");
-        await Do("escreve", "ana@exemplo.test"); await Tap("Receber um código"); await Sees("Digite o código"); await Shot("02-codigo");
+        await Do("escreve", "ana@exemplo.test"); await Tap("Entrar por e-mail"); await Sees("Confira o e-mail"); await Shot("02-codigo");
         await Do("escreve", FakeService.Pin); await Do("toca", "Entrar"); await Sees("A casa ainda está vazia"); await Shot("03-vazio");
 
         // Painel

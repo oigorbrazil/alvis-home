@@ -30,6 +30,10 @@ class Account {
         words.put("user_banned", "Esta conta está bloqueada no serviço.");
     }
 
+    /** Volta quando o app está na tela. Fora dela o Android pode negar a rede. */
+    interface Front { void await() throws InterruptedException; }
+    volatile Front front = () -> { };
+
     final String url, key;
     private final Store store;
 
@@ -173,10 +177,21 @@ class Account {
                 String known = words.get(answer.getOrDefault("error_code", ""));
                 throw new ServiceError(known != null ? known : "access_denied".equals(answer.get("error")) ? "O login foi cancelado." : "O serviço não concluiu o login. Tente de novo.");
             }
-            keep(call("/auth/v1/token?grant_type=pkce", Json.of("auth_code", code, "code_verifier", verifier), "", "", ""), null);
-            closed = true;
-            return true;
+            for (int left = 4; ; left--) try {
+                front.await();
+                if (closed) return false;
+                keep(call("/auth/v1/token?grant_type=pkce", Json.of("auth_code", code, "code_verifier", verifier), "", "", ""), null);
+                closed = true;
+                return true;
+            } catch (ServiceError e) {
+                // Logo depois da volta a rede ainda pode estar fechada para o app.
+                if (left == 0 || !e.code.equals("offline")) throw e;
+                try { Thread.sleep(1000); } catch (InterruptedException stop) { return false; }
+            } catch (InterruptedException e) { return false; }
         }
+
+        /** O navegador ainda pode voltar para este celular. */
+        boolean waiting() { return !closed && !door.isClosed(); }
 
         private Map<String, String> greet(Socket guest) throws IOException {
             try {
@@ -192,7 +207,7 @@ class Account {
                     if (field.length == 2 && !fields.containsKey(field[0])) fields.put(field[0], URLDecoder.decode(field[1], "UTF-8"));
                 }
                 boolean good = !fields.getOrDefault("code", "").isEmpty(), done = good || fields.containsKey("error") || fields.containsKey("error_code");
-                String title = good ? "Login concluído" : "O login não foi feito", text = good ? "Volte ao Alvis Home. Você já pode fechar esta aba." : "Volte ao Alvis Home para tentar de novo.";
+                String title = good ? "Login concluído" : "O login não foi feito", text = good ? "Volte ao Alvis Home para terminar de entrar. Você já pode fechar esta aba." : "Volte ao Alvis Home para tentar de novo.";
                 byte[] page = Crypto.bytes(!mine ? "" : "<!doctype html><html lang=pt-BR><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>" + title
                     + "</title><body style=\"font:16px system-ui;margin:20vh 24px;text-align:center\"><h1 style=\"font-size:22px\">" + title + "</h1><p>" + text + "</p>");
                 OutputStream out = guest.getOutputStream();

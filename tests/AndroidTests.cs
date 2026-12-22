@@ -244,7 +244,10 @@ static class AndroidTests
         service.Challenge = query["code_challenge"]!;
         using var http = new HttpClient();
         Check.Same(404, (int)(await http.GetAsync(new Uri(new Uri(query["redirect_to"]!), "/conta/outra?code=x"))).StatusCode, "outro endereço não entra");
+        // Com o navegador na frente o Android nega a rede ao app: a troca do código espera a volta.
+        await phone.Ask("away", "away");
         Check.That((await http.GetStringAsync(query["redirect_to"] + "?code=codigo-do-navegador")).Contains("Login concluído"), "página de volta");
+        await Task.Delay(1500); await phone.Ask("front", "front");
         Check.Same("ana@exemplo.test", (string)(await phone.Next("back"))["email"]!, "entrou pelo navegador");
     }
 

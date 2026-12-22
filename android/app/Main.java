@@ -479,8 +479,8 @@ public class Main extends Page {
         center.addView(in, new FrameLayout.LayoutParams(getResources().getConfiguration().screenWidthDp > 500 ? ui.dp(460) : Ui.FILL, Ui.WRAP, Gravity.CENTER));
         LinearLayout logo = ui.wide(in, ui.row(), 0); ui.put(logo, brand(), 34, 34, 0, 0, 12, 0); logo.addView(ui.strong("Alvis Home", 19));
         boolean ways = step.equals("ways"), code = step.equals("code");
-        ui.wide(in, ui.heading(ways ? "Entre na sua casa" : code ? "Digite o código" : "Termine no navegador", 27), 26);
-        ui.wide(in, ui.quiet(ways ? "Use a conta Alvis. Os aparelhos com a mesma conta se encontram sozinhos." : code ? "Enviamos um código para " + mail + ". Ele pode levar um minuto e cair no spam."
+        ui.wide(in, ui.heading(ways ? "Entre na sua casa" : code ? "Confira o e-mail" : "Termine no navegador", 27), 26);
+        ui.wide(in, ui.quiet(ways ? "Use a conta Alvis. Os aparelhos com a mesma conta se encontram sozinhos." : code ? "Pedimos uma mensagem para " + mail + ". Toque no link neste celular e volte para cá, ou digite o código, se ele vier. O envio é limitado e pode falhar: o Google é o caminho mais certo."
             : "A página de entrada foi aberta. Depois de entrar, volte para o Alvis Home.", 15.5f), 8);
         LinearLayout box = ui.wide(in, ui.column(), 22); box.setBackground(ui.box(ui.pane, 18, ui.edge)); ui.pad(box, 18, 18);
         String said = !problem.isEmpty() ? problem : ways ? App.home.problem() : "";
@@ -510,7 +510,7 @@ public class Main extends Page {
         EditText field = ui.field("nome@exemplo.com", mail); field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS); field.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS); ui.wide(box, field, 7);
         Runnable ask = () -> { mail = field.getText().toString().trim(); if (!mail.contains("@")) { field.setError("Escreva o seu e-mail."); return; } begin("email"); };
         field.setImeOptions(EditorInfo.IME_ACTION_GO); field.setOnEditorActionListener((v, id, e) -> { ask.run(); return true; });
-        ui.wide(box, ui.button("Receber um código por e-mail", !any, ask), 10);
+        ui.wide(box, ui.button("Entrar por e-mail", !any, ask), 10);
     }
 
     private void code(LinearLayout box) {
@@ -525,7 +525,7 @@ public class Main extends Page {
         problem = ""; hideKeys(); tell("Um instante…", false);
         App.work(() -> App.home.account.begin(kind, kind.equals("email") ? mail : ""), made -> {
             if (entry != null) entry.close();
-            entry = made; step(kind.equals("email") ? "code" : "browser"); if (!made.page.isEmpty()) browse(made.page);
+            entry = made; App.enter(made); step(kind.equals("email") ? "code" : "browser"); if (!made.page.isEmpty()) browse(made.page);
             // O e-mail também traz um link, que volta para este celular.
             App.work(() -> { boolean in = made.follow(); if (in) App.home.refresh(); return in; }, in -> { if (in) entered(); }, e -> { if (entry == made) { entry = null; problem = why(e); step("ways"); } });
         }, e -> { hush(); problem = why(e); shown = ""; draw(); });
