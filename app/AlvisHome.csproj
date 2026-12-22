@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>AlvisHome</AssemblyName>
+    <RootNamespace>AlvisHome</RootNamespace>
+    <ApplicationIcon>AlvisHome.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>Alvis Home</Product>
+    <Description>Alvis Home</Description>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- O manifesto já declara PerMonitorV2; a janela é WPF. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <Resource Include="Fonts/*.ttf;Alvis.png;AlvisHome.ico" />
+    <EmbeddedResource Include="Licencas.txt" LogicalName="Licencas.txt" />
+    <ProjectReference Include="../core/AlvisHome.Core.csproj" />
+    <InternalsVisibleTo Include="AlvisHome.Tests" />
+  </ItemGroup>
+</Project>

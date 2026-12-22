@@ -1,0 +1,12 @@
+<resources>
+    <color name="fundo">#FFF5F5F4</color>
+    <color name="icone">#FF111111</color>
+    <style name="Casa" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:colorAccent">#FF636366</item>
+    </style>
+    <style name="Tela" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:colorAccent">#FFA9A9AC</item>
+    </style>
+</resources>
